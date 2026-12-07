@@ -60,6 +60,18 @@ describe('phone alarms', () => {
   });
 });
 
+describe('late alarms after the background', () => {
+  it('an alarm more than a minute late is offered to onOverdue first; held alarms do not fire, others do', () => {
+    const c = clock(); let hold = true; const asked: string[] = [];
+    const a = createChrome({ store: memStore(), now: c.now, navigate() {}, setTimer: c.setTimer, clearTimer: c.clearTimer, onResume: c.onResume, onOverdue: n => { asked.push(n); return hold; } });
+    const fired: string[] = []; a.chrome.alarms.onAlarm.addListener((x: any) => fired.push(x.name));
+    a.chrome.alarms.create('auto', { when: c.now() + 25 * 60_000 }); c.advance(30 * 60_000, false); c.resume();
+    expect(asked).toEqual(['auto']); expect(fired).toEqual([]); // held: the page replays and reloads instead
+    hold = false; a.chrome.alarms.create('auto', { when: c.now() + 60_000 }); c.advance(5 * 60_000, false); c.resume(); expect(fired).toEqual(['auto']);
+    a.chrome.alarms.create('soon', { when: c.now() + 1000 }); c.advance(1000); expect(fired).toEqual(['auto', 'soon']); expect(asked).toEqual(['auto', 'auto']); // on time: not asked
+  });
+});
+
 describe('the extension logic on the phone', () => {
   it('starts, answers the pages, runs a focus session and keeps it across a restart', async () => {
     const store = memStore(), c = clock(), deps = { store, now: c.now, navigate() {}, setTimer: c.setTimer, clearTimer: c.clearTimer };

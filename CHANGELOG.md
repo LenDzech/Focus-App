@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Android: the timer as a live countdown in the notification shade and on the lock screen, alerts when sessions and breaks end and when a scheduled session is due, and focus and material reminders, all working with the app closed (exact alarms, kept across restarts). Auto-Pomodoro continues on time while the app is closed. Settings > Notifications has a switch for each, and Pause reminders for today.
 - Focus for Android (packages/android): the extension's screens and logic in a phone app, with a Today page, a bottom bar and every Appearance choice. Built and signed on GitHub; app data never goes to cloud backup.
 - Phone sync over Wi-Fi: pair a phone in desktop Settings > Phone sync by QR code or a typed one-time code. After that the two sync automatically whenever both are open on the same network, encrypted end to end (AES-256-GCM with a per-phone key). The desktop listens only while a phone is paired or a pairing is in progress, and only accepts local addresses.
 - Settings > Appearance > Surface look: Skeuomorphic Glass and a pink and blue glass variant, alongside the original look (now named Soft Neumorphic, still the default). Saved like the other appearance choices; not used on the floating timer or the in-page countdown.

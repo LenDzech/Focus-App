@@ -10,7 +10,8 @@
  * - blocking, tabs and offscreen sound pages: present but inactive for now (blocking arrives in a later version).
  */
 export interface Store { load(): Promise<Record<string, unknown>>; save(key: string, value: unknown): Promise<void>; remove(key: string): Promise<void> }
-export interface ShimDeps { store: Store; now: () => number; navigate: (url: string) => void; /** The desktop link (the Wi-Fi tunnel once paired); throws while there is none. */ connectNative?: () => any; setTimer?: (f: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void; onResume?: (f: () => void) => void }
+export interface ShimDeps { store: Store; now: () => number; navigate: (url: string) => void; /** The desktop link (the Wi-Fi tunnel once paired); throws while there is none. */ connectNative?: () => any;
+  /** An alarm is firing more than a minute late (the app was in the background). Return true to hold it: the page then reloads after replaying what happened. */ onOverdue?: (name: string, scheduledAt: number) => boolean; setTimer?: (f: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void; onResume?: (f: () => void) => void }
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 /** Longest single wait; longer alarms are re-armed in steps, so a sleeping device never leaves one far in the past. */
@@ -38,7 +39,7 @@ export function createChrome(d: ShimDeps) {
   const session: Record<string, unknown> = {};
   const storageSession = { get: async (k?: any) => { const out: Record<string, unknown> = {}; for (const key of keysOf(k) ?? Object.keys(session)) if (key in session) out[key] = clone(session[key]); return out; }, set: async (o: Record<string, unknown>) => { Object.assign(session, clone(o)); } };
 
-  const fire = (name: string) => { const a = alarms.get(name); if (!a) return; if (a.periodMs) { a.when = d.now() + a.periodMs; arm(name); } else alarms.delete(name); for (const f of alarmL) try { f({ name }); } catch { /* keep going */ } };
+  const fire = (name: string) => { const a = alarms.get(name); if (!a) return; if (d.onOverdue && d.now() - a.when > 60_000 && d.onOverdue(name, a.when)) return; if (a.periodMs) { a.when = d.now() + a.periodMs; arm(name); } else alarms.delete(name); for (const f of alarmL) try { f({ name }); } catch { /* keep going */ } };
   const arm = (name: string) => { const a = alarms.get(name); if (!a) return; if (a.h !== undefined) clearT(a.h); const wait = a.when - d.now(); a.h = setT(() => { a.h = undefined; if (d.now() >= a.when) fire(name); else arm(name); }, Math.max(0, Math.min(wait, MAX_WAIT))); };
   const catchUp = () => { for (const [name, a] of [...alarms]) if (d.now() >= a.when) fire(name); else arm(name); };
   d.onResume?.(catchUp);

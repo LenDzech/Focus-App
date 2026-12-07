@@ -15,6 +15,7 @@ app.whenReady().then(async () => {
     out.idle = await js("document.getElementById('time').firstChild.nodeValue");
     await js("document.getElementById('start').click()"); await w8(2300);
     out.running = await js("document.getElementById('status').textContent");
+    await w8(800); out.plan = await js("(() => { const p = JSON.parse(localStorage.getItem('CapacitorStorage.focus:notifyPlan') || 'null'); return p && { phases: p.phases.length, kind: p.phases[0] && p.phases[0].kind, alertTitles: p.alerts.slice(0, 1).map(a => a.title) }; })()");
     await js("document.querySelector('.pnav a[href=\"app.html#quiz\"]').click()"); await w8(2000); await js('window.__ready'); await w8(800);
     out.onApp = await js("location.pathname.endsWith('app.html') && document.getElementById('pageTitle').textContent"); await shot('phone-quiz');
     out.barTabs = await js("[...document.querySelectorAll('.side .navlink, .side [role=tab]')].map(b => b.textContent)");
@@ -26,6 +27,11 @@ app.whenReady().then(async () => {
     await js("document.getElementById('pairCode').value = 'abc'; document.getElementById('pairTypeGo').click(); true"); await w8(500);
     out.pairUi = await js("({ scan: !!document.getElementById('pairScan').checkVisibility(), typed: document.getElementById('pairType').checkVisibility(), msg: document.getElementById('pairMsg').textContent, cls: document.getElementById('pairMsg').className, paired: document.getElementById('pairDone').hidden === false })");
     await shot('phone-desktop-sync');
+    await js("document.querySelectorAll('#setList > details').forEach(d => { d.open = d.id === 'notifyCard'; }); true"); await w8(300);
+    out.notify = await js("({ shown: document.getElementById('ntTimer').checkVisibility(), on: ['ntTimer','ntAlerts','ntRem','ntMat'].map(i => document.getElementById(i).checked) })");
+    await js("document.getElementById('ntRem').click(); document.getElementById('ntPause').click(); true"); await w8(500);
+    out.notifyAfter = await js("({ prefs: JSON.parse(localStorage.getItem('CapacitorStorage.focus:phoneNotify')), pause: document.getElementById('ntPause').textContent })");
+    await shot('phone-notifications');
     await js("document.getElementById('tab-sites').click()"); await w8(400); out.note = await js("document.querySelector('.phonenote') && document.querySelector('.phonenote').checkVisibility()"); await shot('phone-sites');
     await js("document.querySelector('.side .navlink').click()"); await w8(1800); await js('window.__ready'); await w8(1300);
     out.back = await js("location.pathname.endsWith('index.html') && document.getElementById('status').textContent");

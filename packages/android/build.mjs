@@ -13,7 +13,7 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const copied = ['styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
-for (const f of ['nav.js', 'android.css', 'pair.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
+for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
 await build({ entryPoints: [path.join(here, 'src', 'backend.ts')], bundle: true, format: 'iife', target: 'chrome120', outfile: path.join(out, 'backend.js'), logLevel: 'warning' });
 
 /** Replaces each `from` exactly as often as `n` says (default: at least once; null: any number), so a change upstream fails the build instead of slipping through. */
@@ -27,6 +27,20 @@ const PAIR_UI = `<div id="pairUi">
  <p id="pairMsg" class="muted" role="status" aria-live="polite"></p>
  <div class="scansheet" id="scanSheet" hidden role="dialog" aria-modal="true" aria-labelledby="scanHint"><video id="scanVideo" playsinline muted></video><div class="scanframe" aria-hidden="true"></div><p id="scanHint"></p><button class="btn" id="scanCancel" type="button">Cancel</button></div>
 </div>`;
+// Settings > Notifications (web/notify.js), between "Focus and quiz settings" and "Scheduled Focus sessions"
+const NOTIFY_UI = `<details class="card setsec" id="notifyCard"><summary class="card-head"><span class="badge yellow" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><h2>Notifications</h2></summary><div class="setbody">
+ <div class="callout" id="ntPerm" hidden><p>Android is not allowing Focus to show notifications.</p><div class="form"><button class="btn primary" id="ntAllow" type="button">Allow notifications</button></div></div>
+ <p class="muted" id="ntExact" hidden>Exact alarms are off for Focus, so alerts may arrive a few minutes late. Turn on Alarms &amp; reminders for Focus in Android settings for on-time alerts.</p>
+ <label class="row">Timer in the notification shade<input id="ntTimer" type="checkbox" role="switch" /></label>
+ <label class="row">Alerts when a session or break ends<input id="ntAlerts" type="checkbox" role="switch" /></label>
+ <label class="row">Focus reminders<input id="ntRem" type="checkbox" role="switch" aria-describedby="ntRemHelp" /></label>
+ <p class="muted" id="ntRemHelp">Monday to Saturday at 8 AM, 11 AM, 2 PM, 5 PM and 8 PM, until you have 60 minutes of focus that day. None during a session.</p>
+ <div class="form"><button class="btn" id="ntPause" type="button">Pause reminders for today</button></div><p class="muted" id="ntPauseNote" role="status"></p>
+ <label class="row">Material reminders<input id="ntMat" type="checkbox" role="switch" aria-describedby="ntMatHelp" /></label>
+ <p class="muted" id="ntMatHelp">Every two hours from 8 AM to 8 PM once your current material has gone 2.5 days without being finished.</p>
+ <p class="muted">These work while Focus is closed. If the desktop app also reminds you, you may get the same reminder on both; turn it off on whichever you prefer. A timer changed on your computer while this app is closed updates here when you open Focus.</p>
+ <p class="muted" id="ntMsg" role="status"></p></div></details>
+   `;
 // Wording: this is a phone.
 const PHONE = [['this browser', 'this phone', null], ['This browser', 'This phone', null]];
 const page = (src, dest, extra) => {
@@ -37,7 +51,7 @@ const page = (src, dest, extra) => {
     ['<script src="common.js"></script>', '<script src="backend.js"></script><script src="common.js"></script>', 1],
     ...extra]);
   t = t.replace(/<script src="pip\.js"><\/script>/g, ''); // no in-page countdown on the phone
-  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script>' : '') + '<script src="nav.js"></script></body>');
+  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script>' : '') + '<script src="nav.js"></script></body>');
   fs.writeFileSync(path.join(out, dest), t);
 };
 page('popup.html', 'index.html', [['<body class="popup">', '<body class="popup out">', 1], ['<title>Focus timer</title>', '<title>Today · Focus</title>', 1], ['Focus timer</h1>', 'Today</h1>', 1]]);
@@ -47,6 +61,7 @@ page('app.html', 'app.html', [
   ['This extension works on its own. If you also run the Focus desktop app, the two share your sites, questions, unlocks and cooldown automatically. A cooldown or unlock earned in one place applies in the other.',
    'This phone works on its own. Paired with the Focus desktop app on your Wi-Fi, the two share your sites, questions, unlocks, cooldowns and timer settings whenever both are open on the same network, encrypted between them. Nothing goes through the internet.</p>' + PAIR_UI + '<p hidden>', 1],
   ['<section id="view-sites" role="tabpanel"', '<section id="view-sites" role="tabpanel" data-phone-note="1"', 1],
+  ['<details class="card setsec" id="schedCard">', NOTIFY_UI + '<details class="card setsec" id="schedCard">', 1],
   ...PHONE]);
 // a note on the Sites tab until phone blocking exists
 { const f = path.join(out, 'app.html'); let t = fs.readFileSync(f, 'utf8');

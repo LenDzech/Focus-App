@@ -7,6 +7,12 @@ import { createChrome, type Store } from './chromeShim';
 import { pair, tunnelPort, newPhoneId, phoneName, type Pairing } from './phoneTunnel';
 import { nativeTransport, ensureLocalNetwork } from './nativeTransport';
 import { scanQr } from './qrScan';
+import { registerPlugin } from '@capacitor/core';
+import { buildPlan, replayTransitions, readNotifyPrefs, type NotifyPlan, type NotifyPrefs } from './notifyPlan';
+
+interface FocusNotifyPlugin { setPlan(o: { plan: string }): Promise<void>; status(): Promise<{ granted: boolean; exact: boolean }>; request(): Promise<{ granted: boolean; exact: boolean }> }
+const FocusNotify = registerPlugin<FocusNotifyPlugin>('FocusNotify');
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const PREFIX = 'focus:';
 /** Android app storage (SharedPreferences through Capacitor), one JSON entry per key. Uninstalling the app removes it. */
@@ -18,10 +24,19 @@ export const preferencesStore: Store = {
   remove: k => Preferences.remove({ key: PREFIX + k }),
 };
 const w = window as any, KEY = 'phonePairing';
+/** The phase changes that happened while the app was closed or in the background, which the notification alarms stood in for (see notifyPlan.ts). */
+function replayStored(): boolean {
+  const L = shim.data(), saved = L.gateData as C.GateData | undefined; if (!saved) return false;
+  const d = { ...C.emptyGateData(), ...saved }; if (!replayTransitions(d, L.notifyPlan as NotifyPlan, Date.now(), tz)) return false;
+  void shim.chrome.storage.local.set({ gateData: d }); return true;
+}
+let reloading = false;
 let link: ReturnType<typeof tunnelPort> | null = null;
 const shim = createChrome({
   store: preferencesStore, now: Date.now, navigate: url => { location.href = url; },
   onResume: f => { document.addEventListener('visibilitychange', () => { if (!document.hidden) f(); }); w.addEventListener('pageshow', f); },
+  // back from the background with a timer change overdue: replay it from the plan, then start the page afresh on the result
+  onOverdue: () => { if (reloading) return true; if (!replayStored()) return false; reloading = true; void shim.flush().then(() => location.reload()); return true; },
   connectNative: () => {
     const p = shim.data()[KEY] as Pairing | undefined; if (!p) throw new Error('this phone is not paired with a desktop app yet; pair it in Settings > Desktop app sync');
     link = tunnelPort(nativeTransport, p, { onAddress: (host, port) => { const cur = shim.data()[KEY] as Pairing | undefined; if (cur && cur.phoneId === p.phoneId && (cur.hosts[0] !== host || cur.port !== port)) void shim.chrome.storage.local.set({ [KEY]: { ...cur, hosts: [host, ...cur.hosts.filter(h => h !== host)].slice(0, 4), port } }); } });
@@ -29,7 +44,30 @@ const shim = createChrome({
   },
 });
 w.chrome = shim.chrome; w.__focusFlush = shim.flush;
-w.__ready = shim.ready.then(() => startBackground({ chrome: shim.chrome, now: Date.now, browser: phoneName(navigator.userAgent), tz: Intl.DateTimeFormat().resolvedOptions().timeZone })).then(() => true);
+w.__ready = shim.ready.then(async () => { replayStored(); await shim.flush(); await startBackground({ chrome: shim.chrome, now: Date.now, browser: phoneName(navigator.userAgent), tz }); replan(0); askOnce(); return true; });
+
+// ---- notifications: hand Android the plan whenever the timer, the data or the switches change ----
+let planTimer: ReturnType<typeof setTimeout> | null = null;
+function replan(delay = 400) {
+  if (planTimer) clearTimeout(planTimer);
+  planTimer = setTimeout(() => {
+    const L = shim.data(); if (!L.gateData || reloading) return;
+    const plan = buildPlan({ ...C.emptyGateData(), ...(L.gateData as C.GateData) }, Date.now(), readNotifyPrefs(L.phoneNotify), tz);
+    void shim.chrome.storage.local.set({ notifyPlan: plan }); FocusNotify.setPlan({ plan: JSON.stringify(plan) }).catch(() => { /* not on Android (tests, previews) */ });
+  }, delay);
+}
+shim.chrome.storage.onChanged.addListener((ch: Record<string, unknown>) => { if (ch.gateData || ch.phoneNotify) replan(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) replan(0); }); // leaving the app: plan from this moment
+let prefChain: Promise<unknown> = Promise.resolve();
+async function askOnce() { if (shim.data().notifyAsked) return; await shim.chrome.storage.local.set({ notifyAsked: true }); FocusNotify.request().catch(() => {}); }
+w.focusNotify = {
+  prefs: (): NotifyPrefs => readNotifyPrefs(shim.data().phoneNotify),
+  // one change after another, each on top of the last, so quick taps never undo each other
+  set: (p: Partial<NotifyPrefs>) => (prefChain = prefChain.then(() => shim.chrome.storage.local.set({ phoneNotify: { ...readNotifyPrefs(shim.data().phoneNotify), ...p } }))),
+  status: () => FocusNotify.status().catch(() => ({ granted: false, exact: false, unavailable: true })),
+  request: () => FocusNotify.request().catch(() => ({ granted: false, exact: false, unavailable: true })),
+  today: () => C.dayKey(Date.now(), tz),
+};
 document.addEventListener('visibilitychange', () => { if (document.hidden) void shim.flush(); });
 // Coming back to the app: if the desktop link is down, try again at once rather than at the next half-minute retry.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shim.data()[KEY]) void shim.chrome.alarms.get('reconnect').then((a: any) => { if (a) shim.chrome.alarms.create('reconnect', { when: Date.now() }); }); });
