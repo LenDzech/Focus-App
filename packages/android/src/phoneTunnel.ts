@@ -32,6 +32,7 @@ export async function findDesktop(t: Transport, keys: C.LinkKeys, known: string[
 /** Opens a connection and waits for the desktop's challenge; then frames can be sealed for this connection. */
 async function handshake(t: Transport, host: string, port: number, keys: C.LinkKeys, id: string, onFrame: (f: C.Frame) => void, onClose: (why: string) => void) {
   let resolveC: (c: string) => void, rejectC: (e: Error) => void; const challenge = new Promise<string>((res, rej) => { resolveC = res; rejectC = rej; });
+  challenge.catch(() => { /* a refused connection can close before anyone waits for the challenge; the caller hears it from connect() */ });
   let gotChallenge = false; const timer = setTimeout(() => rejectC(new Error('the desktop did not answer')), CHALLENGE_MS);
   const conn = await t.connect(host, port, CONNECT_MS, line => {
     let m: any; try { m = JSON.parse(line); } catch { return; }
