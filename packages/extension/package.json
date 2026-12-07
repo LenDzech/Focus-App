@@ -1,0 +1,21 @@
+{
+  "name": "@focus/extension",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "pack": "node pack.mjs",
+    "check:pages": "node scripts/check-pages.mjs",
+    "check:pip": "node scripts/check-pip.mjs"
+  },
+  "dependencies": {
+    "@focus/core": "*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

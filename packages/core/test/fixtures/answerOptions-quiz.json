@@ -1,0 +1,262 @@
+[
+  {
+    "answerOptions": [
+      {
+        "isCorrect": true,
+        "rationale": "The Internet Protocol provides the foundational framework and unique numeric identifiers needed for devices to exchange data across networks.",
+        "text": "To establish the set of rules and address assignments that enable devices to communicate over the Internet."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "The Internet Protocol is a logical set of communication rules and address rules rather than physical infrastructure.",
+        "text": "To physically connect home routers directly to service provider data centers via hardware cables."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Translating human-friendly names into numeric addresses is the specific function of the Domain Name System, not the protocol itself.",
+        "text": "To translate human-friendly domain names directly into readable website text."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Experimental streaming protocols like IPv5 were developed for specific uses, whereas IP as a whole governs general network communications.",
+        "text": "To serve as an experimental system dedicated exclusively to high-speed data streaming."
+      }
+    ],
+    "hint": "Think about what the acronym 'IP' stands for and its overarching purpose in linking devices online.",
+    "question": "What is the primary role of the Internet Protocol (IP)?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": false,
+        "rationale": "IPv4 was implemented in 1983 and remains widely used across the web today.",
+        "text": "IPv4 was an experimental protocol that was never fully deployed across public networks."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Dynamic IP addressing is extensively utilized within IPv4 networks to manage address allocation.",
+        "text": "IPv4 lacked the capability to assign dynamic IP addresses to internet users."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "DNS servers regularly process IPv4 dotted-decimal formats to resolve domain names to IP addresses.",
+        "text": "Domain Name System servers were incapable of reading dotted-decimal numerical formats."
+      },
+      {
+        "isCorrect": true,
+        "rationale": "The rapid growth of internet-connected devices exhausted the $2^{32}$ address capacity of IPv4, necessitating a larger address space.",
+        "text": "IPv4's 32-bit format provided only around 4.3 billion unique addresses, which is insufficient for all modern devices."
+      }
+    ],
+    "hint": "Consider the numerical limitation of a 32-bit system compared to the expanding global number of internet-connected devices.",
+    "question": "Why was IPv6 introduced as the successor to IPv4?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": true,
+        "rationale": "A 128-bit structure allows for $2^{128}$ mathematical combinations, expanding the available pool to a vast 39-digit number.",
+        "text": "$2^{128}$ unique addresses, calculating to a 39-digit number."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "This capacity corresponds to the older 32-bit IPv4 standard rather than IPv6.",
+        "text": "$2^{32}$ unique addresses, calculating to about 4.3 billion addresses."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "IPv6 utilizes a 128-bit format rather than a 256-bit structure.",
+        "text": "$2^{256}$ unique addresses, calculating to a 78-digit number."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "The exponent for IPv6 bit length is double this value, producing a much larger set of options.",
+        "text": "$2^{64}$ unique addresses, calculating to an 18-digit number."
+      }
+    ],
+    "hint": "Recall the exact mathematical power associated with the 128-bit length of IPv6.",
+    "question": "What is the total capacity of unique addresses supported by IPv6's 128-bit architecture?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": true,
+        "rationale": "DNS allows users to access web resources using memorable text names by translating those names into device-readable IP addresses.",
+        "text": "It acts like a phone book, mapping human-friendly domain names to numerical IP addresses."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Address pool management is performed by ISPs during connection setup rather than by DNS querying.",
+        "text": "It allocates temporary IP address pools for Internet Service Providers."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "DNS focuses on name resolution rather than encrypting cross-protocol network traffic.",
+        "text": "It encrypts data sent between IPv4 and IPv6 networks to ensure complete privacy."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Static IP addresses are assigned by Internet Service Providers, often for a fee, rather than by DNS.",
+        "text": "It assigns static IP addresses to residential internet connections automatically."
+      }
+    ],
+    "hint": "Think of the text's analogy comparing this service to a directory that connects names to numbers.",
+    "question": "What is the main function of the Domain Name System (DNS)?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": false,
+        "rationale": "The failure of IPv5 was tied to its address space limitations rather than hardware static address mandates.",
+        "text": "It required all consumer hardware to adopt permanent static IP addresses."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "IPv5 maintained the same 32-bit formatting structure as IPv4 rather than introducing colon-based syntax.",
+        "text": "It replaced dots with colons in a way that caused DNS server resolution errors."
+      },
+      {
+        "isCorrect": true,
+        "rationale": "Because IPv5 retained the 32-bit structure of IPv4, it failed to expand the available supply of unique IP addresses.",
+        "text": "It was an experimental streaming protocol using the same 32-bit limit as IPv4, so it did not solve address exhaustion."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "IPv5 was an experimental protocol for streaming data rather than an enterprise-only addressing standard.",
+        "text": "It was restricted to enterprise servers and rejected for general public application."
+      }
+    ],
+    "hint": "Look at the footnote explanation regarding IPv5's experimental nature and bit format.",
+    "question": "Why was IPv5 bypassed in favor of implementing IPv6?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": false,
+        "rationale": "IPv4 addresses use decimal numbers divided by dots rather than hyphenated hexadecimal groups.",
+        "text": "Eight groups of hexadecimal values separated by hyphens."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "IPv4 addresses are short 32-bit values split into four distinct dot-separated segments.",
+        "text": "A continuous 39-digit uninterrupted sequence of integers."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "This alphanumeric, colon-delimited structure is characteristic of IPv6 addresses.",
+        "text": "Sets of numbers and letters separated by single or double colons."
+      },
+      {
+        "isCorrect": true,
+        "rationale": "IPv4 uses four numerical segments divided by period points, such as 192.0.2.1.",
+        "text": "Four sets of numbers separated by dots."
+      }
+    ],
+    "hint": "Identify the dotted numerical pattern given in the text as an example of IPv4.",
+    "question": "Which visual structure characterizes a standard IPv4 address?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": false,
+        "rationale": "Devices with dynamic IP addresses seamlessly perform standard DNS lookups to access online content.",
+        "text": "Dynamic addresses prevent home devices from making DNS lookups."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Dynamic assignment works within a given protocol version and does not convert IPv4 to IPv6.",
+        "text": "Dynamic addresses automatically convert IPv4 connections into IPv6 connections."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Static addresses function perfectly for web browsing and are frequently used by major web servers.",
+        "text": "Static addresses are technically incapable of loading standard web pages."
+      },
+      {
+        "isCorrect": true,
+        "rationale": "Dynamic allocation allows ISPs to reuse IP addresses among active users, lowering operational costs.",
+        "text": "Assigning shared temporary addresses from a pool is more cost-effective for the ISP than dedicated static addresses."
+      }
+    ],
+    "hint": "Consider the operational cost benefits for an ISP managing address allocations across many subscribers.",
+    "question": "Why do Internet Service Providers (ISPs) commonly assign dynamic IP addresses to home users?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": false,
+        "rationale": "Inbound data reaches dynamic addresses regularly, though changing addresses complicates server hosting.",
+        "text": "ISPs automatically block all inbound data sent to dynamic addresses."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Browsers process responses based on valid IP origins regardless of whether the source IP is static or dynamic.",
+        "text": "Web browsers reject incoming web content from dynamic address pools."
+      },
+      {
+        "isCorrect": true,
+        "rationale": "If a domain points to a specific numerical address and that address changes dynamically, DNS queries fail to find the server.",
+        "text": "An automated change in the IP address can break DNS resolution, taking the server offline."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Dynamic addressing relates to identifier assignment rather than bandwidth or transmission speed bounds.",
+        "text": "Dynamic IP addresses limit data transfer speeds to 32-bit rates."
+      }
+    ],
+    "hint": "Think about what happens to incoming web traffic when the destination address changes without updating the directory.",
+    "question": "What issue can occur when running a self-hosted server on a dynamic IP address?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": true,
+        "rationale": "Because much of the web still uses IPv4, both protocols run alongside each other using compatibility mechanisms.",
+        "text": "They operate concurrently in parallel, supported by specialized measures to facilitate communication between devices."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "IPv4 remains actively used across large portions of the Internet alongside IPv6.",
+        "text": "IPv4 was fully retired after the introduction of IPv6 over a decade ago."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "IPv5 is an un-implemented experimental protocol and plays no role in IPv4 and IPv6 co-existence.",
+        "text": "DNS servers convert all IPv4 packets into IPv5 format before forwarding them to IPv6 targets."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "Browsers continue to support both protocols to maintain access to IPv4-dependent sites.",
+        "text": "Web browsers automatically block IPv4 requests to force immediate transition to IPv6."
+      }
+    ],
+    "hint": "Consider how legacy and updated protocols can run at the same time across global networks.",
+    "question": "How do IPv4 and IPv6 co-exist on modern web infrastructure?"
+  },
+  {
+    "answerOptions": [
+      {
+        "isCorrect": false,
+        "rationale": "The domain name is analogous to ordering food by name, whereas the IP address is the destination location.",
+        "text": "Entering a domain name into a browser address bar."
+      },
+      {
+        "isCorrect": true,
+        "rationale": "Just as a delivery person needs a street address to deliver a pizza, a web server needs the sender's IP address to deliver web content.",
+        "text": "Including the user's IP address so the web server knows where to transmit the requested page content."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "The analogy illustrates the transmission of a single request and response cycle, not the purchase of static internet service.",
+        "text": "Contacting an ISP to purchase a permanent static address."
+      },
+      {
+        "isCorrect": false,
+        "rationale": "The physical address represents where the response should be sent, not the translation process.",
+        "text": "Translating numerical digits into human-readable website text."
+      }
+    ],
+    "hint": "Focus on why the server needs destination information to return requested data to your browser.",
+    "question": "In the pizzeria analogy, what does providing a house address represent in web requests?"
+  }
+]

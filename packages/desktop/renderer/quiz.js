@@ -1,0 +1,114 @@
+(() => {
+const E = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); kids.forEach(k => n.append(k)); return n; };
+let holdUntil = 0, busy = false, lastState = null, activeKey = '', bankRev = -1, editingId = null, lastResultAt = 0, announced = '', quizHere = false; // quizHere: the quiz was taken on this screen, so its completion message shows here only
+const fmtLong = ms => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m`; };
+function chip(parent, text, warn) { parent.append(E('span', { className: 'chip' + (warn ? ' warn' : ''), textContent: text })); }
+window.setQuizSite = site => { const sel = $('quizSite'); if ([...sel.options].some(o => o.value === site)) sel.value = site; };
+
+// ---- question form ----
+const toggleType = () => { $('mcFields').hidden = $('qType').value !== 'mc'; $('shortFields').hidden = $('qType').value !== 'short'; };
+$('qType').addEventListener('change', toggleType);
+const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
+function readForm() { const base = { prompt: $('qPrompt').value, explanation: $('qExpl').value, source: $('qSource').value };
+  return $('qType').value === 'mc' ? { type: 'mc', ...base, options: lines($('qOptions').value), answer: +$('qCorrect').value - 1 } : { type: 'short', ...base, answers: lines($('qAnswers').value) }; }
+function clearForm() { ['qPrompt', 'qOptions', 'qAnswers', 'qExpl', 'qSource'].forEach(i => $(i).value = ''); $('qCorrect').value = 1; editingId = null; $('formTitle').textContent = 'Add a question'; $('qSave').textContent = 'Add question'; $('qCancel').hidden = true; }
+$('qSave').addEventListener('click', async () => { const input = readForm();
+  const r = editingId ? await api.action('updateQuestion', { id: editingId, input }) : await api.action('addQuestions', { inputs: [input], label: input.source || 'Manual entry', join: true });
+  $('qErr').textContent = r.ok ? '' : r.error; if (r.ok) clearForm(); });
+$('qCancel').addEventListener('click', () => { clearForm(); $('qErr').textContent = ''; });
+$('importBtn').addEventListener('click', async () => { const r = await api.action('importQuestions', { json: $('importText').value, label: 'Imported file' });
+  $('importErr').textContent = r.ok ? r.value.summary : r.error; if (r.ok) $('importText').value = ''; });
+async function loadList() { const r = await api.action('listQuestions'); const ul = $('qList'); ul.replaceChildren(); if (!r.value.length) ul.append(E('li', { className: 'muted', textContent: 'No questions yet.' }));
+  r.value.forEach(q => { const li = E('li'), left = E('span', { textContent: q.prompt }), right = E('span'); right.append(E('span', { className: 'chip', textContent: q.kind === 'mc' ? 'choice' : 'short' }), ' ');
+    if (q.usedBefore) right.append(E('span', { className: 'chip', textContent: 'locked' }));
+    else { right.append(E('button', { className: 'btn', textContent: 'Edit', onclick: () => edit(q.id) }), ' ', E('button', { className: 'btn', textContent: 'Remove', onclick: () => api.action('removeQuestion', q.id) })); }
+    li.append(left, right); ul.append(li); }); }
+async function edit(id) { const r = await api.action('getQuestion', id); if (!r.ok) { $('qErr').textContent = r.error; return; } const q = r.value; clearForm(); editingId = id;
+  $('qType').value = q.type; toggleType(); $('qPrompt').value = q.prompt; $('qExpl').value = q.explanation || ''; $('qSource').value = q.source || '';
+  if (q.type === 'mc') { $('qOptions').value = q.options.join('\n'); $('qCorrect').value = q.answer + 1; } else $('qAnswers').value = q.answers.join('\n');
+  $('formTitle').textContent = 'Edit question'; $('qSave').textContent = 'Save changes'; $('qCancel').hidden = false; $('qPrompt').focus(); }
+
+// ---- quiz ----
+$('quizStart').addEventListener('click', async () => { const r = await api.action('quizStart', { site: $('quizSite').value }); $('quizErr').textContent = r.ok ? '' : r.error; });
+$('cpGo').addEventListener('click', async () => { const r = await api.action('quizContinue'); if (!r.ok) $('cpErr').textContent = r.error; });
+$('cpStop').addEventListener('click', async () => { const r = await api.action('quizStop'); if (!r.ok) $('cpErr').textContent = r.error; });
+$('qSubmit').addEventListener('click', () => { const v = $('shortIn')?.value ?? ''; if (!v.trim()) { $('qWarn').textContent = 'Type an answer, or wait for the timer to run out.'; return; } answer(v, null); });
+/** One click (or Enter on a typed answer) counts. Shows right or wrong only; the correct answers and explanations wait for the end. */
+async function answer(response, btn) { const q = window.__q; if (!q || busy) return; busy = true; $('qWarn').textContent = '';
+  holdUntil = Infinity; // the new state can arrive before this reply does; keep this question on screen until the result has been shown
+  $('qBody').querySelectorAll('button, input').forEach(el => { el.disabled = true; }); if (btn) btn.classList.add('picked');
+  const r = await api.action('quizAnswer', { response, index: q.index }), fb = $('qFb');
+  if (!r.ok) { $('qWarn').textContent = r.error; busy = false; holdUntil = 0; $('qBody').querySelectorAll('button, input').forEach(el => { el.disabled = false; }); if (lastState) window.renderQuiz(lastState); return; }
+  const v = r.value || {};
+  if (v.counted && v.correct !== null) { fb.className = 'qfb ' + (v.correct ? 'right' : 'wrong'); fb.textContent = v.correct ? (document.documentElement.dataset.surface === 'extension' ? 'Correct' : '✓ Correct') : '✗ Wrong'; /* the extension shows no check marks */ if (btn) btn.classList.add(v.correct ? 'right' : 'wrong'); }
+  else { fb.className = 'qfb wrong'; fb.textContent = 'Time ran out on that question, so it counts as unanswered.'; }
+  holdUntil = Date.now() + 1500; setTimeout(() => { holdUntil = 0; busy = false; if (lastState) window.renderQuiz(lastState); }, 1500); }
+document.addEventListener('keydown', e => { const q = window.__q; if (!q || q.kind !== 'mc' || $('activeCard').hidden || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const b = $('qBody').querySelectorAll('button.opt')[+e.key - 1]; if (/^[1-9]$/.test(e.key) && b) { e.preventDefault(); b.click(); } });
+$('showReview').addEventListener('click', async () => { const r = await api.action('quizReview'), ol = $('review'); ol.replaceChildren(); ol.hidden = false;
+  r.value.forEach(x => { const li = E('li'); li.append(E('div', { textContent: x.prompt }), E('div', { className: x.correct ? 'good' : 'bad', textContent: x.correct ? 'Correct' : x.yourAnswer === null ? 'No answer (time ran out)' : `Your answer: ${x.yourAnswer}` }));
+    if (!x.correct) li.append(E('div', { textContent: `Correct answer: ${x.correctAnswer}` })); if (x.explanation) li.append(E('div', { className: 'muted', textContent: x.explanation })); if (x.source) li.append(E('div', { className: 'muted', textContent: `Source: ${x.source}` })); ol.append(li); }); });
+
+
+// Quiz completion: the result card comes forward as a dialog over a blurred page, then settles back into place when closed.
+let resultOpener = null;
+function openResult() { const c = $('resultCard'); if (c.classList.contains('result-modal')) return; resultOpener = document.activeElement;
+  c.classList.add('result-modal'); c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); $('resultTitle').textContent = 'Quiz complete'; $('resultClose').hidden = false; $('resultBackdrop').hidden = false; document.documentElement.classList.add('result-open');
+  setTimeout(() => $('resultClose').focus({ preventScroll: true }), 0); }
+function closeResult(restore = true) { const c = $('resultCard'); if (!c.classList.contains('result-modal')) return;
+  c.classList.remove('result-modal'); c.removeAttribute('role'); c.removeAttribute('aria-modal'); $('resultTitle').textContent = 'Last quiz'; $('resultClose').hidden = true; $('resultBackdrop').hidden = true; document.documentElement.classList.remove('result-open');
+  if (restore && resultOpener && document.contains(resultOpener) && resultOpener.offsetParent) resultOpener.focus({ preventScroll: true }); else if (restore) $('quizStart').focus({ preventScroll: true }); resultOpener = null; }
+window.closeQuizResult = closeResult;
+$('resultClose').addEventListener('click', () => closeResult());
+$('resultBackdrop').addEventListener('click', () => closeResult());
+$('resultCard').addEventListener('keydown', e => { if (!$('resultCard').classList.contains('result-modal')) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeResult(); return; }
+  if (e.key === 'Tab') { const f = [...$('resultCard').querySelectorAll('button:not([hidden]), [href], [tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null); if (!f.length) return; const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } } });
+
+window.renderQuiz = function (s) {
+  const q = s.quiz; lastState = s; const holding = Date.now() < holdUntil; // keep the right/wrong result on screen for a moment before the next question or the result
+  // bank / study
+  $('bankStatus').textContent = `${q.bank.total} questions, ${q.bank.unused} never used, ${q.bank.usable} usable in the next quiz.`;
+  const bc = $('bankChips'); bc.replaceChildren(); const b = q.batch, mat = b && b.current;
+  if (!mat) chip(bc, 'No material yet', true);
+  else { chip(bc, `Current material: ${mat.label}`); chip(bc, `${mat.cleared} of ${mat.total} cleared`); if (mat.missed) chip(bc, `${mat.missed} to answer again`, true);
+    if (b.staged) chip(bc, `${b.staged} new material${b.staged === 1 ? '' : 's'} waiting`); if (mat.overdue) chip(bc, 'Not passed for over 2.5 days', true);
+    if (!b.eligible && b.nextEligibleAt) chip(bc, `Next questions back in ${fmtLong(b.nextEligibleAt - s.now)}`, true); }
+  if (s.bankRev !== bankRev) { bankRev = s.bankRev; loadList(); }
+  // start card
+  const sel = $('quizSite'), cur = sel.value; if (sel.options.length !== s.sites.length || [...sel.options].some((o, i) => o.value !== s.sites[i].domain)) { sel.replaceChildren(...s.sites.map(r => E('option', { value: r.domain, textContent: r.domain }))); if (cur) sel.value = cur; }
+  const chips = $('quizChips'); chips.replaceChildren();
+  if (q.cooldownStatus === 'cooling') chip(chips, `Cooldown: ${fmtLong(q.cooldownRemainingMs)} left`, true);
+  else if (q.cooldownStatus === 'hard-quiz-due') chip(chips, `Harder quiz due (${q.hardAttempt === 2 ? 'final attempt' : 'first attempt'})`, true);
+  if (s.focusActive) chip(chips, 'Focus Mode: only a perfect score unlocks', true);
+  chip(chips, `${q.bank.usable} usable questions`);
+  $('quizNote').textContent = q.cooldownStatus === 'hard-quiz-due' ? `Harder quiz: 30 questions needing 28 correct. With fewer eligible questions (${q.bank.usable} now), it uses all of them and needs 28/30 of them, rounded up.` : `Pass at 85%. A normal pass unlocks the chosen site for ${Math.round(s.settings.siteUnlockMs / 60000)} minutes; a perfect score unlocks all your sites for ${Math.round(s.settings.allUnlockMs / 60000)} minutes.`;
+  const can = q.availability.normalQuiz || q.availability.hardQuiz; $('quizStart').disabled = !!q.active || !s.sites.length || !can;
+  if (!holding) $('quizErr').textContent = q.active || can ? '' : q.cooldownStatus === 'cooling' ? 'Quizzes are paused during the cooldown.' : !mat ? 'Add study material first (Materials tab in the desktop app, or your own questions on the Study tab).' : b.nextEligibleAt ? `Every question you can take now was answered correctly; the next ones are back in ${fmtLong(b.nextEligibleAt - s.now)}. You can also add new material.` : 'No questions are ready right now. Add new material (Materials tab in the desktop app, or new questions on the Study tab).'; if (!holding) $('startCard').hidden = !!q.active;
+  if (!holding) {
+  // active question
+  const a0 = q.active, cp = a0 && a0.checkpoint, a = cp ? null : a0; $('activeCard').hidden = !a; $('cpCard').hidden = !cp; if (a0) quizHere = true;
+  // Sets under 30: every presented answer right, so offer to finish the set (full unlock) or stop (grace unlock only). No time runs here.
+  if (cp && activeKey !== 'cp') { activeKey = 'cp'; window.__q = null; const site = a0.site;
+    $('cpHead').textContent = `${cp.answered} of ${cp.answered} correct!`;
+    $('cpText').textContent = `Great work. ${cp.remaining} more question${cp.remaining === 1 ? '' : 's'} complete this set of ${cp.total}. Get at least ${cp.passMark} of ${cp.total} right for the full ${cp.fullMinutes}-minute unlock of ${site}; all ${cp.total} unlocks every site.`;
+    $('cpGo').textContent = `Answer the last ${cp.remaining}`; $('cpStop').textContent = `Stop here: ${cp.graceMinutes}-minute grace unlock`; $('cpErr').textContent = ''; $('cpGo').focus({ preventScroll: true }); }
+  if (a) { const key = `${a.mode}-${a.site}-${a.index}`;
+    if (key !== activeKey) { activeKey = key; busy = false; $('qWarn').textContent = ''; $('qFb').textContent = ''; $('qFb').className = 'qfb'; window.__q = { index: a.index, kind: a.question.kind }; $('qSubmitRow').hidden = a.question.kind === 'mc';
+      $('qHead').textContent = `${a.mode === 'hard' ? 'Harder quiz' : 'Quiz'} · question ${a.index + 1} of ${a.count} · unlocking ${a.site}`; $('qLegend').textContent = a.question.prompt; const body = $('qBody'); body.replaceChildren();
+      if (a.question.kind === 'mc') a.question.options.forEach((o, i) => { const b = E('button', { type: 'button', className: 'opt' }, E('span', { className: 'key', textContent: String(i + 1) }), E('span', { textContent: o })); b.setAttribute('aria-keyshortcuts', String(i + 1)); b.addEventListener('click', () => answer(i, b)); body.append(b); });
+      else { const inp = E('input', { id: 'shortIn', type: 'text', autocomplete: 'off', size: 40 }); inp.setAttribute('aria-label', 'Your answer'); inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('qSubmit').click(); }); body.append(inp); }
+      const first = body.querySelector('button, input'); first && first.focus({ preventScroll: true }); }
+    $('qTime').textContent = fmt(a.remainingMs); $('qBar').style.width = `${Math.min(100, Math.max(0, a.remainingMs / 300))}%`;
+    const sec = Math.ceil(a.remainingMs / 1000), mark = `${a.index}-${sec <= 5 ? 5 : sec <= 10 ? 10 : 0}`; if ((sec <= 10) && mark !== announced) { announced = mark; document.getElementById('sr').textContent = `${sec <= 5 ? 5 : 10} seconds left`; } }
+  else { activeKey = ''; window.__q = null; }
+  // result
+  const r = q.lastResult; $('resultCard').hidden = !r; if (!r) closeResult(false); if (r) { $('resultMsg').textContent = r.message; $('resultInvite').hidden = !r.inviteFresh; if (r.at !== lastResultAt) { lastResultAt = r.at; $('review').hidden = true; $('review').replaceChildren(); if (quizHere) { quizHere = false; openResult(); if (window.cheer) cheer(quizCheer(r)); } } }
+  }
+  // unlocks
+  const ul = $('unlockList'); ul.replaceChildren(); if (!q.unlocks.length) ul.append(E('li', { className: 'muted', textContent: 'No unlocks active.' }));
+  q.unlocks.forEach(u => ul.append(E('li', {}, E('span', { textContent: u.site === '*' ? 'All blocked sites' : u.site }), E('span', { className: 'chip ok', textContent: fmt(u.until - s.now) + ' left' }))));
+};
+
+})();

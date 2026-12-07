@@ -1,0 +1,37 @@
+import type { ActionResult } from '@focus/core';
+import type { StudyService } from './study';
+import type { ChallengeService } from './challengeService';
+import type { PracticeService } from './practiceService';
+import type { ScreenCheckService } from './screenCheckService';
+/** Async IPC actions for study material (file reading, OCR and model calls take time). */
+export async function handleStudyAction(s: StudyService, name: string, a: any, extra: { wipeApp?: () => void; sc?: ScreenCheckService; ch?: ChallengeService; pr?: PracticeService; wipePractice?: () => void } = {}): Promise<ActionResult | null> {
+  try {
+    switch (name) {
+      case 'studyState': return { ok: true, value: s.view() };
+      case 'studyAddFile': return { ok: true, value: await s.addFile(a.path) }; case 'studyAddTopic': return { ok: true, value: await s.addTopic(a.text) };
+      case 'studyDelete': s.deleteMaterial(a); return { ok: true };
+      case 'studyGenerate': return { ok: true, value: await s.generate(a.id, { count: Number(a.count) || 20, consent: a.consent === true }) };
+      case 'draftUpdate': s.updateDraftQuestion(a.id, a.index, a.input); return { ok: true }; case 'draftRemove': s.removeDraftQuestion(a.id, a.index); return { ok: true };
+      case 'draftDiscard': s.discardDraft(a); return { ok: true }; case 'draftActivate': return { ok: true, value: s.activateDraft(a) };
+      case 'aiSet': s.setProvider(a.config ?? {}, a.clearKey ? null : a.apiKey); return { ok: true }; case 'aiDetect': return { ok: true, value: await s.detectLocal(a?.baseUrl) };
+      case 'deleteAllData': s.deleteAll(); extra.wipePractice?.(); extra.wipeApp?.(); return { ok: true };
+      // ---- challenges (an unlock route the person switches on, per material) ----
+      case 'challengeState': return extra.ch ? { ok: true, value: extra.ch.view() } : null;
+      case 'challengeUse': extra.ch!.setUse(a.id, { enabled: !!a.enabled, kinds: a.kinds }); return { ok: true };
+      case 'challengeGenerate': return { ok: true, value: await extra.ch!.generate(a.id, { count: Number(a.count) || 3, consent: a.consent === true }) };
+      case 'challengeAdd': return { ok: true, value: extra.ch!.addManual(a.materialId, a.input) }; case 'challengeRemove': extra.ch!.remove(a); return { ok: true };
+      case 'challengeAddition': extra.ch!.addAddition(a.id, a.text); return { ok: true };
+      case 'challengeDraftRemove': extra.ch!.removeDraftItem(a.id, a.index); return { ok: true }; case 'challengeDraftDiscard': extra.ch!.discardDraft(a); return { ok: true }; case 'challengeDraftActivate': return { ok: true, value: extra.ch!.activateDraft(a) };
+      case 'challengeStart': extra.ch!.start(a.site); return { ok: true }; case 'challengeAbandon': extra.ch!.abandon(); return { ok: true };
+      case 'challengeSubmit': return { ok: true, value: await extra.ch!.submit(a.id, { text: a.text, code: a.code, file: a.file }) }; case 'challengeFinish': return { ok: true, value: extra.ch!.finish() };
+      // ---- optional screen checks (opt-in per session; never an unlock route, never affects streaks) ----
+      case 'screenState': return extra.sc ? { ok: true, value: extra.sc.view() } : null;
+      case 'screenEnable': extra.sc!.enable({ kind: a.kind === 'practice' ? 'practice' : 'focus', materialId: a.materialId || undefined, words: typeof a.words === 'string' ? a.words : '', intervalMin: Number(a.intervalMin) || undefined }); return { ok: true };
+      case 'screenDisable': extra.sc!.disable(); return { ok: true }; case 'screenReview': extra.sc!.review(a.id, a.correction ?? null); return { ok: true }; case 'screenClear': extra.sc!.clearFlags(); return { ok: true };
+      // ---- practice sessions (never an unlock route) ----
+      case 'practiceState': return extra.pr ? { ok: true, value: extra.pr.view() } : null; case 'practiceStart': extra.pr!.start(); return { ok: true }; case 'practiceStop': extra.pr!.stop(); return { ok: true };
+      case 'practiceToolToggle': extra.pr!.toggleTool(a.id, !!a.selected); return { ok: true }; case 'practiceToolAdd': return { ok: true, value: extra.pr!.addTool(a) }; case 'practiceToolRemove': extra.pr!.removeTool(a); return { ok: true };
+      default: return null;
+    }
+  } catch (e: any) { return { ok: false, error: e.message }; }
+}

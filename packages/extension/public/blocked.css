@@ -1,0 +1,17 @@
+/* Block page (tokens and components come from styles.css). */
+html, body { height: auto; min-height: 100%; overflow: auto; }
+body { min-height: 100vh; display: grid; place-items: center; padding: var(--s5) var(--s4); }
+main { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-card); padding: var(--s6); max-width: 560px; width: 100%; box-shadow: var(--raise); overflow: visible; display: block; container-type: normal; }
+.gbrand { display: inline-flex; align-items: center; gap: var(--s2); font-size: 13px; font-weight: 600; color: var(--ink2); margin-bottom: var(--s4); }
+.gbrand .glogo { width: 22px; height: 22px; aspect-ratio: 1; object-fit: contain; flex: none; display: block; } /* the extension logo, at its square proportions */
+h1 { margin: 0 0 var(--s2); font-size: 26px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+#lead { font-size: 14px; margin-bottom: var(--s3); }
+.chips { margin: var(--s1) 0 var(--s4); } .chip.on { background: var(--warn-bg); color: var(--warn-fg); }
+.count { font-size: 44px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: var(--s2) 0 var(--s3); } .count.ok { color: var(--ok-fg); }
+#routes { list-style: none; padding: 0; margin: var(--s4) 0 0; display: flex; flex-direction: column; gap: var(--s2); }
+#routes li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--surface-2); border: 1px solid var(--edge); border-radius: var(--r-inner); font-weight: 700; font-size: 14px; }
+.btn[aria-disabled="true"] { background: transparent; color: var(--ink2); border: 1px dashed var(--field-edge); box-shadow: none; opacity: 1; }
+#msg:empty { display: none; } #msg { margin-top: var(--s3); }
+footer { margin-top: var(--s5); font-size: 12.5px; color: var(--ink2); }
+@media (max-width: 480px) { main { padding: var(--s5) var(--s4); } h1 { font-size: 22px; } }
+.encourage { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--info-bg); color: var(--info-fg); font-weight: 700; font-size: 13.5px; width: fit-content; }

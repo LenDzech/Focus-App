@@ -1,0 +1,82 @@
+(() => {
+// Challenges screen (desktop): the per-material opt-in is on the Materials tab; here you work through a set, or manage the pool.
+let ch = null, chBusy = false, chSig = '', sites = '[]';
+const fb = {}, files = {};
+const Q = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); kids.forEach(k => n.append(k)); return n; };
+const kindLabel = { code: 'Code', math: 'Math', networking: 'Networking', other: 'Other' }, gradeLabel = { code: 'auto-tested', answer: 'auto-graded', match: 'output checked', evidence: 'self-reported (unverified)' };
+async function chPull(force) {
+  if (chBusy && !force) return; chBusy = true;
+  try { const r = await api.action('challengeState'), st = await api.action('studyState'); if (!r.ok || !st.ok) return; ch = r.value; ch.materials = st.value.materials;
+    const sig = JSON.stringify({ r: ch.ready + (ch.reason || ''), e: ch.eligible, p: ch.pool, d: ch.drafts, run: ch.run && ch.run.items.map(i => [i.id, i.done && i.done.method, i.attemptsLeft]), a: ch.run && ch.run.allDone, b: ch.run && ch.run.block, c: ch.count, m: ch.materials.map(m => m.id + (m.challenge ? m.challenge.enabled : '')), s: sites });
+    if (force || sig !== chSig) { chSig = sig; draw(); } } finally { chBusy = false; }
+}
+window.renderChallenges = s => { sites = JSON.stringify(s.sites); const p = $('view-challenges'); if (p && !p.hidden) chPull(false); };
+document.addEventListener('click', e => { if (e.target && e.target.id === 'tab-challenges') setTimeout(() => chPull(true), 0); });
+$('chalStart').addEventListener('click', async () => { const r = await api.action('challengeStart', { site: $('chalSite').value }); $('chalErr').textContent = r.ok ? '' : r.error; chPull(true); });
+$('chalCount').addEventListener('change', async () => { const r = await api.action('settings', { challengeCount: +$('chalCount').value }); $('chalErr').textContent = r.ok ? '' : r.error; chPull(true); });
+$('runAbandon').addEventListener('click', async () => { for (const k of Object.keys(fb)) delete fb[k]; await api.action('challengeAbandon'); chPull(true); });
+$('runFinish').addEventListener('click', async () => { const r = await api.action('challengeFinish'); $('runErr').textContent = r.ok ? '' : r.error; chPull(true); });
+
+function draw() {
+  if (document.activeElement !== $('chalCount')) $('chalCount').value = ch.count;
+  const chips = $('chalChips'), busy = !!ch.run; chips.replaceChildren(Q('span', { className: 'chip' + (busy ? ' info' : ch.ready ? ' ok' : ' warn'), textContent: busy ? 'Set in progress' : ch.ready ? 'Ready' : 'Not available right now' }));
+  if (!busy) chips.append(Q('span', { className: 'chip', textContent: `${ch.eligible} usable challenge${ch.eligible === 1 ? '' : 's'}` }));
+  $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.ready ? '' : ch.reason || ''; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
+  if (changed(sel, sites)) { sel.replaceChildren(...list.map(x => Q('option', { value: x.domain, textContent: x.domain }))); if (cur) sel.value = cur; }
+  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawDrafts();
+}
+function drawRun() {
+  const run = ch.run; $('runCard').hidden = !run; if (!run) return; $('runTitle').textContent = `Your challenges (unlocking ${run.site})`;
+  const done = run.items.filter(i => i.done).length; $('runNote').textContent = `${done} of ${run.items.length} completed. All must be completed.` + (run.allDone && run.block ? ` The unlock is on hold: ${run.block}` : '');
+  $('runFinish').hidden = !(run.allDone && run.block);
+  // Rebuild only when the set or a challenge's state changes, so what you type and where your cursor is are never lost.
+  const box = $('runList'); if (!changed(box, JSON.stringify(run.items.map(i => [i.id, !!i.done, i.attemptsLeft])))) return; box.replaceChildren(); run.items.forEach(it => box.append(item(it)));
+}
+// A short progress message as each challenge is completed, and one celebration when the whole set is done (ids make retries harmless).
+function progressCheer(run, it, res) {
+  if (!run || !res || !res.passed || !window.cheer) return; const total = run.items.length, done = run.items.filter(i => i.done && i.id !== it.id).length + 1;
+  if (res.allDone || done >= total) cheer({ id: `chal-all-${run.id}`, title: 'Congratulations!', text: `All ${total} challenges complete.`, effect: 'small' });
+  else cheer({ id: `chal-${run.id}-${it.id}`, title: done === 1 ? 'Good job!' : 'Nice work!', text: `Challenge ${done} of ${total} done. Keep going.`, minGapMs: 0 });
+}
+function item(it) {
+  const w = Q('section', { className: 'chal' }); w.append(Q('h3', {}, it.title, ' ', Q('span', { className: 'chip', textContent: kindLabel[it.kind] }), ' ', Q('span', { className: 'chip' + (it.grading === 'evidence' ? ' warn' : ''), textContent: gradeLabel[it.grading] })), Q('div', { className: 'ctask', textContent: it.prompt }));
+  it.additions.forEach(a => w.append(Q('div', { className: 'ctask', textContent: `New part: ${a}` })));
+  if (it.done) { w.append(Q('div', { className: 'fb ok', textContent: it.done.method === 'unverified' ? 'Done (self-reported, unverified)' : 'Done (checked)' }), Q('div', { className: 'muted', textContent: it.done.detail })); return w; }
+  const msg = Q('div', { className: 'fb', role: 'status' }), show = r => { fb[it.id] = r; msg.className = 'fb ' + (r.passed ? 'ok' : 'bad'); msg.textContent = r.message + (r.failures ? '\n' + r.failures.map(f => f.hidden ? `Hidden test ${f.index} failed.` : `Test ${f.index}: ${JSON.stringify(f.args)} expected ${JSON.stringify(f.expected)}, got ${f.error ? f.error : JSON.stringify(f.got)}`).join('\n') : ''); };
+  if (fb[it.id]) show(fb[it.id]); let input, go;
+  const send = async body => { go.disabled = true; const run = ch.run, r = await api.action('challengeSubmit', { id: it.id, ...body }); go.disabled = false; if (!r.ok) { msg.className = 'fb bad'; msg.textContent = r.error; } else { show(r.value); progressCheer(run, it, r.value); } chPull(true); };
+  if (it.grading === 'code') { input = Q('textarea', { className: 'code', rows: 8, value: it.starter || '', spellcheck: false }); input.setAttribute('aria-label', `Your ${it.language} solution`); go = Q('button', { className: 'btn primary', textContent: 'Run tests' });
+    w.append(Q('div', { className: 'muted', textContent: `Language: ${it.language}. Your code runs on this computer, in a separate process, with a 10-second limit.` })); (it.examples || []).forEach(e => w.append(Q('div', { className: 'ex', textContent: `Example: arguments ${JSON.stringify(e.args)} should give ${JSON.stringify(e.expected)}` })));
+    if (it.hiddenTests) w.append(Q('div', { className: 'muted', textContent: `${it.hiddenTests} more test(s) are hidden.` })); w.append(input, Q('div', { className: 'form' }, go)); go.onclick = () => send({ code: input.value }); }
+  else if (it.grading === 'answer') { input = Q('input', { type: 'text', autocomplete: 'off', size: 30 }); input.setAttribute('aria-label', `Your answer to ${it.title}`); go = Q('button', { className: 'btn primary', textContent: 'Submit answer' }); w.append(Q('div', { className: 'muted', textContent: `${it.attemptsLeft} attempt(s) left` }), Q('div', { className: 'form' }, input, go)); go.onclick = () => send({ text: input.value }); input.addEventListener('keydown', e => e.key === 'Enter' && go.click()); }
+  else if (it.grading === 'match') { input = Q('textarea', { rows: 6, spellcheck: false }); input.setAttribute('aria-label', 'Paste your device output or configuration'); go = Q('button', { className: 'btn primary', textContent: 'Check output' }); w.append(Q('div', { className: 'muted', textContent: `Paste the output of your lab. ${it.expectedLines} expected line(s) are checked. This checks the text, not that you did the work live.` }), input, Q('div', { className: 'form' }, go)); go.onclick = () => send({ text: input.value }); }
+  else { input = Q('textarea', { rows: 5 }); input.setAttribute('aria-label', 'Describe your work'); const att = Q('button', { className: 'btn', textContent: files[it.id] ? 'Change attached file' : 'Attach a file (optional)' }), nm = Q('span', { className: 'muted', textContent: files[it.id] ? files[it.id].split(/[\\/]/).pop() : '' });
+    att.onclick = async () => { const r = await api.action('challengePickFile'); if (r.ok && r.value) { files[it.id] = r.value; nm.textContent = r.value.split(/[\\/]/).pop(); att.textContent = 'Change attached file'; } }; go = Q('button', { className: 'btn primary', textContent: 'Submit as self-reported' });
+    w.append(Q('div', { className: 'muted', textContent: `${it.instructions} This is recorded as self-reported and unverified.` }), input, Q('div', { className: 'form' }, att, nm, go)); go.onclick = () => send({ text: input.value, file: files[it.id] }); }
+  w.append(msg); return w;
+}
+function drawPool() {
+  const ul = $('poolList'); if (!changed(ul, JSON.stringify(ch.pool))) return; ul.replaceChildren(); if (!ch.pool.length) ul.append(Q('li', { className: 'muted', textContent: 'No challenges yet. Turn on challenges for a material, then generate or write some.' }));
+  ch.pool.forEach(c => { const li = Q('li', { className: 'matrow' }), info = Q('div', {}, Q('strong', { textContent: c.title }), Q('div', { className: 'muted', textContent: `${kindLabel[c.kind]} · ${gradeLabel[c.grading]}${c.material ? ` · ${c.material}` : ''}${c.additions ? ` · ${c.additions} addition(s)` : ''}${c.used ? ' · used before' : ''}${c.enabled ? '' : ' · material switched off'}` }));
+    const rm = Q('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove challenge ${c.title}`); rm.onclick = async () => { await api.action('challengeRemove', c.id); chPull(true); }; const box = Q('div', { className: 'rowbtns' }, rm);
+    if (c.used) { const add = Q('button', { className: 'btn', textContent: 'Add something new' }); add.setAttribute('aria-label', `Add something new to ${c.title}`);
+      add.onclick = () => { const t = Q('textarea', { rows: 2 }), ok = Q('button', { className: 'btn primary', textContent: 'Save addition' }), err = Q('span', { className: 'err', role: 'alert' }); t.setAttribute('aria-label', 'The new part to add'); box.replaceChildren(t, ok, err); t.focus();
+        ok.onclick = async () => { const r = await api.action('challengeAddition', { id: c.id, text: t.value }); if (r.ok) { ul.__sig = ''; chPull(true); } else err.textContent = r.error; }; }; box.prepend(add); }
+    li.append(info, box); ul.append(li); });
+}
+const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
+function showFields() { const k = $('wKind').value; $('wCode').hidden = k !== 'code'; $('wAns').hidden = k !== 'math'; $('wPat').hidden = k !== 'networking'; $('wEv').hidden = k !== 'other'; }
+$('wKind').addEventListener('change', showFields); showFields();
+function drawWriter() { const sel = $('wMat'), on = ch.materials.filter(m => m.challenge && m.challenge.enabled); if (changed(sel, JSON.stringify(on.map(m => m.id)))) { const cur = sel.value; sel.replaceChildren(...on.map(m => Q('option', { value: m.id, textContent: m.name }))); if (cur) sel.value = cur; } $('wAdd').disabled = !on.length; }
+$('wAdd').addEventListener('click', async () => { const k = $('wKind').value, b = { kind: k, title: $('wTitle').value, prompt: $('wPrompt').value };
+  try { if (k === 'code') Object.assign(b, { language: $('wLang').value, fn: $('wFn').value, starter: $('wStarter').value, cases: JSON.parse($('wCases').value || '[]') }); else if (k === 'math') b.answers = lines($('wAnswers').value); else if (k === 'networking') b.patterns = lines($('wPatterns').value); else b.instructions = $('wInstr').value; } catch { $('wErr').textContent = 'The test cases are not valid JSON.'; return; }
+  const r = await api.action('challengeAdd', { materialId: $('wMat').value, input: b }); $('wErr').textContent = r.ok ? '' : r.error; if (r.ok) { ['wTitle', 'wPrompt', 'wFn', 'wStarter', 'wCases', 'wAnswers', 'wPatterns', 'wInstr'].forEach(i => { $(i).value = ''; }); chPull(true); } });
+function drawDrafts() {
+  const box = $('chDrafts'); $('chDraftCard').hidden = !ch.drafts.length; if (!changed(box, JSON.stringify(ch.drafts))) return; box.replaceChildren();
+  ch.drafts.forEach(d => { const w = Q('div', { className: 'draft' }); w.append(Q('h3', { textContent: `${d.name} · ${d.items.length} challenge(s)` }), Q('p', { className: 'muted', textContent: `Made by ${d.provider.kind === 'local' ? 'a model on this computer' : d.provider.host} (${d.provider.model})` }));
+    d.warnings.forEach(x => w.append(Q('p', { className: 'muted', textContent: x }))); if (d.dropped.length) w.append(Q('details', {}, Q('summary', { textContent: `${d.dropped.length} suggestion(s) were dropped` }), Q('ul', { className: 'list' }, ...d.dropped.slice(0, 15).map(x => Q('li', { className: 'muted', textContent: `${x.reason}${x.title ? `: ${x.title}` : ''}` })))));
+    const ul = Q('ul', { className: 'dqs' }); d.items.forEach((x, i) => { const rm = Q('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove ${x.title}`); rm.onclick = async () => { await api.action('challengeDraftRemove', { id: d.id, index: i }); chPull(true); }; ul.append(Q('li', { className: 'dq' }, Q('strong', { textContent: x.title }), ' ', Q('span', { className: 'chip', textContent: `${kindLabel[x.kind]} · ${gradeLabel[x.grading]}` }), Q('div', { className: 'form' }, rm))); });
+    const act = Q('button', { className: 'btn primary', textContent: `Activate ${d.items.length}`, disabled: !d.items.length }), dis = Q('button', { className: 'btn', textContent: 'Discard' }), err = Q('p', { className: 'err', role: 'alert' });
+    act.onclick = async () => { const r = await api.action('challengeDraftActivate', d.id); if (r.ok) chPull(true); else err.textContent = r.error; }; dis.onclick = async () => { await api.action('challengeDraftDiscard', d.id); chPull(true); }; w.append(ul, Q('div', { className: 'form' }, act, dis), err); box.append(w); });
+}
+})();

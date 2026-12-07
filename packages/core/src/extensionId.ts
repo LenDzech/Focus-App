@@ -1,0 +1,4 @@
+/** Public key pinned in the extension manifest so the ID is identical in Chrome, Brave and Edge. */
+export const EXTENSION_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz6iNvhHQqi2/Iy4kxeSzKw54iBHvKEBlXZTQyeIawj2gbneb646ejEZArK2pGK44C7MNoUeLM2ht0gteXUJsOA53O2u8sL51XCG1ckZ6/Nptnk88mfTsbznpEDBsXmFzKpLi6bhHImoUgNk567haXp8msy/JzqylRHtQm3FiSItS4ksHerbB2dzTxV5KuMduQ96/wVXzlRRebE2qq0XF9Ne/QtymwfnHjYuZyQJiMUtCKY9kI17jwm4pVC9/MxEHjcxBhWI0JZ/1jL8l2NWMcakkzOZWZU2cQyfkn6pwkXUQom03aKshaIvZQlB/yl+bLfFz4xhPvZoP1MlrhJtnKQIDAQAB';
+export const EXTENSION_ID = 'modbhobadpeofjilbhlgikhdooemegbc';
+export const NATIVE_HOST_NAME = 'com.focusapp.host';

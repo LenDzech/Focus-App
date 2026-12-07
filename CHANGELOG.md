@@ -1,0 +1,67 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- Settings > Appearance > Surface look: Skeuomorphic Glass and a pink and blue glass variant, alongside the original look (now named Soft Neumorphic, still the default). Saved like the other appearance choices; not used on the floating timer or the in-page countdown.
+- Soft Blush accent palette for Calm and Bold, with Deep Pink kept for Bold highlights.
+- Breaks on every timer surface (desktop Today ring, floating timer compact and expanded, extension popup, in-browser countdown): break countdown and label in the ring, in the break-ring colour. The in-browser countdown now stays through a break.
+- Settings > Appearance > Break ring: Green accent (default) or Green blend, with previews, saved and applied everywhere.
+- Focus length choices under the timer (desktop Today card and extension popup): 25 min, 45 min or Custom (25–180), synced with the Focus tab field and the floating timers.
+- Material reminders (desktop, on by default, Settings > Reminders): after 2.5 days without passing the current material, every 2 hours from 8 AM to 8 PM local time, skipped overnight and during a quiz, with no catch-up bursts. Clicking opens the Quiz tab.
+- The Quiz tab shows the current material, how many of its questions are cleared, missed ones to answer again, staged materials and when cooling questions return.
+- Auto-Pomodoro (off by default, synced): focus, the scheduled short/long breaks and the next focus session run by themselves. Gated sites open only while an automatic break is running, and the gate returns as soon as it is paused, stopped or over.
+- Sounds: gentle start cues for focus and breaks, and soft lead-in beats before automatic changes. Synced settings (volume, cue choice or an imported clip, lead-in length, previews) are in the desktop Settings tab and the extension.
+- "Still there?" for auto-Pomodoro: the existing prompt after 90 minutes of inactivity (adjustable, can be turned off). Attempts to open gated sites count as activity.
+- The expanded floating timer shows a countdown dial with depth.
+- In side-by-side browser panes, each countdown keeps its own position, size and mode.
+
+### Fixed
+- Floating timer in a break: the dial no longer shrinks or shifts off-centre, the countdown sits centred in the ring, and manual breaks no longer show the focus length. The expanded dial's ring progress updates again.
+
+### Changed
+- Settings: General stays first and open; the other sections are alphabetical and fold, one open at a time (desktop and extension).
+- The "Default" accent palette is now labelled Citrus & Indigo; its colours are unchanged.
+- The gate screen shows the extension logo in place of the old ring mark.
+- A perfect score while a site unlock is running replaces that unlock instead of stacking with it.
+- The floating timer shows the extension logo.
+- The extension no longer shows green check marks.
+- Quizzes now work through one material at a time. Correct answers in a passing quiz rest for 60 hours; wrong ones stay due and must be answered correctly before the next material is released; unanswered ones stay eligible. A failed quiz makes the whole material due again and it is retaken. A finished material is retired and the next staged one released. This replaces the 2.5-day freshness rule and the 6-reuse limit for quizzes; unpassed material never expires. Existing questions become materials in the order they were added (the oldest is current).
+- Questions typed on the Study tab join the newest open material.
+- With fewer eligible questions than the quiz length, a quiz uses exactly those, graded at 85% rounded up; you are invited to add fresh material only after a whole material is answered correctly.
+- Quiz completion appears as a dialog over a blurred page (Close or Esc).
+- The Auto-Pomodoro control is a clearly styled switch and now sits under the timer on the desktop Today card.
+- The Bold style no longer shows a check mark on "unlocked" and "Completed" chips.
+- The Bold style no longer shows a check mark on the "Sites gated" and "Extension connected" chips.
+- The extension popup no longer has a Pop out button.
+- Duplicates are now matched on the question plus its correct answer, ignoring capitalization, spacing, accents and trailing punctuation. Each pair may have up to 10 items; imports refuse only the extra items, say which and why, and keep the rest.
+- The fuzzy "too similar to earlier material" check is removed. Similar material counts as new material.
+- With fewer than 30 eligible questions, a quiz uses the whole set and grades against its size, and the harder quiz scales its 28-of-30 rule the same way.
+- A set longer than the quiz length pauses after the presented questions when they were all right. Finishing the set earns the normal unlock; stopping earns a 30-minute grace unlock.
+- The normal site unlock is now at least 1 hour (it was 10 minutes).
+
+## [0.1.0] - 2026-12-03
+
+First public release.
+
+### Desktop app (Windows 10/11, Ubuntu)
+- Focus sessions with Pause, Rewind and Stop, breaks, schedules that ask before starting, and a "Still there?" check on long sessions.
+- A floating timer with a compact pill and an expanded panel.
+- A website gate: blocked sites unlock by passing a quiz on your own material or by completing challenges. Removing a site or turning off its subdomains uses the same gate.
+- Study material from PDF, Word, text, code and images, with OCR on your computer. Optional AI question drafts use the model you choose, after consent for each upload.
+- Quiz import accepts common JSON layouts (`question`/`answerOptions`/`isCorrect`, `choices` with `correctAnswer`, and others).
+- Click-to-answer quizzes that show right or wrong after each answer. The full review comes at the end.
+- Challenges (coding, maths, networking labs), practice sessions and optional on-device screen checks.
+- Insights, streaks and milestones built only from recorded activity. Encouragement messages and celebrations.
+- Focus reminders: Monday to Saturday at 8, 11, 14, 17 and 20 h, only until 60 minutes are recorded that day, with one catch-up at most. On/off switch and "Pause for today" in Settings.
+- Emergency bypass in Settings, with a typed reason, a five-minute wait and an explicit confirmation.
+- Appearance options: Calm or Bold, Default or Indigo Blue, Light, Dark or System.
+
+### Browser extension (Chrome, Brave, Edge)
+- Site blocking with a block page that offers the unlock routes, plus a complete standalone copy of the quiz system.
+- Syncs with the desktop app through native messaging.
+- An in-page countdown: a compact pill or an expanded panel, draggable and resizable. It is remembered across pages and restarts, and can be hidden and shown again from the toolbar popup.
+
+[0.1.0]: https://github.com/__OWNER__/__REPO__/releases/tag/v0.1.0

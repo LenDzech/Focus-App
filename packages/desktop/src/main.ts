@@ -1,0 +1,470 @@
+import { createRequire } from 'node:module';
+import * as C from '@focus/core';
+import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, nativeTheme, screen, powerMonitor, Notification, dialog, safeStorage, desktopCapturer } from 'electron';
+import { ScreenCheckService } from './screenCheckService';
+import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
+import { StudyService, FileBlobs, emptyStudy, type SecretStore } from './study'; import { handleStudyAction } from './studyActions'; import { createOcr } from './ocr'; import { ChallengeService } from './challengeService'; import { PracticeService, emptyPractice } from './practiceService'; import { getActiveWindow, activeWindowSupport, stopActiveWindowWatcher } from './activeWindow';
+import * as http from 'node:http';
+import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, miniBounds, WIDGET_MIN, WIDGET_MINI } from './bounds';
+import { detectCompat, fullCompat } from './compat'; import { findPython } from './codeRunner'; import { startHostLink } from './hostLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
+
+// Wayland: GNOME ignores always-on-top from native Wayland windows, so run through XWayland (to be verified on real Ubuntu).
+if (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || process.env.WAYLAND_DISPLAY)) app.commandLine.appendSwitch('ozone-platform', 'x11');
+// Only one Focus may run. A second launch (desktop icon, Start menu, autostart) brings the running one forward ('second-instance')
+// and ends at once, before it creates a tray icon, windows or the browser-connection pipe, which the first copy owns.
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) app.exit(0);
+// Windows: the installer gives the Start menu shortcut this ID; notifications only show when the running app uses the same one.
+if (process.platform === 'win32') app.setAppUserModelId('com.focusapp.desktop');
+
+let promptWin: BrowserWindow | null = null, confirmWin: BrowserWindow | null = null, dismissedCue = 0, lastCue = 0, lastOffer = ''; let main: BrowserWindow | null = null, widget: BrowserWindow | null = null, tray: Tray | null = null, quitting = false;
+let screenChecks: ScreenCheckService; let engine: Engine; let study: StudyService; let challenges: ChallengeService; let practice: PracticeService; let practiceSupport = { supported: false, reason: 'Checking...' }; let smokeWin: { process: string; title: string } | null = { process: 'code', title: 'main.py - Visual Studio Code' }; const ocr = createOcr(); let registrations: Reg[] = [];
+app.setPath('userData', ipcPaths(process.platform, process.env, os.homedir()).dir); // same folder the native host uses
+const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true };
+// Sounds play from a hidden window that is never throttled, so lead-in beats stay evenly spaced while Focus sits in the tray.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+let soundWin: BrowserWindow | null = null;
+function createSoundWindow() { soundWin = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, title: 'Focus sounds', webPreferences: { ...web, backgroundThrottling: false } }); soundWin.loadFile(page('sound.html')); soundWin.on('closed', () => { soundWin = null; }); }
+const page = (f: string) => path.join(__dirname, '..', 'renderer', f);
+
+function icon(active: boolean, screenOn = false) { // procedurally drawn ring: indigo while Focus Mode is active, grey otherwise; an amber dot while screen checks are on
+  const n = 32, buf = Buffer.alloc(n * n * 4), [r, g, b] = active ? [74, 74, 200] : [120, 120, 140];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.hypot(x - 15.5, y - 15.5), on = d <= 14 && d >= 8, dot = screenOn && Math.hypot(x - 25, y - 25) <= 6, o = (y * n + x) * 4;
+    if (dot) { buf[o] = 20; buf[o + 1] = 150; buf[o + 2] = 235; buf[o + 3] = 255; continue; }
+    buf[o] = b; buf[o + 1] = g; buf[o + 2] = r; buf[o + 3] = on ? 255 : 0;
+  }
+  return nativeImage.createFromBitmap(buf, { width: n, height: n });
+}
+const fmt = (ms: number) => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, '0')}`; };
+
+function applyAutostart(enabled: boolean) {
+  const argv = stableLaunch({ packaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), env: process.env });
+  if (process.platform === 'linux') {
+    const file = path.join(os.homedir(), '.config', 'autostart', 'focus-app.desktop');
+    if (enabled) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, linuxDesktopEntry(argv)); } else fs.rmSync(file, { force: true });
+  } else app.setLoginItemSettings({ openAtLogin: enabled, path: argv[0], args: [...argv.slice(1), '--hidden'] });
+}
+
+function showMain() { if (!main) createMain(); main!.show(); main!.focus(); }
+function createMain(hidden = false) {
+  main = new BrowserWindow({ width: 1200, height: 780, minWidth: 860, minHeight: 600, show: false, title: 'Focus', backgroundColor: nativeTheme.shouldUseDarkColors ? '#181A20' : '#F4F5F8', webPreferences: web });
+  main.setMenuBarVisibility(false); main.loadFile(page('main.html'));
+  main.once('ready-to-show', () => { if (!hidden) main!.show(); });
+  main.on('close', e => { if (!quitting) { e.preventDefault(); main!.hide(); } }); // closing minimizes to tray
+}
+/** Bounds for the widget's current mode: the expanded panel keeps its own size and spot, the compact pill a preset size and its own spot. */
+function widgetBoundsFor(mode: WidgetMode) {
+  const displays = screen.getAllDisplays().map(d => d.workArea), expanded = clampBounds(engine.s.settings.widgetBounds, displays);
+  return mode === 'mini' ? miniBounds(engine.s.settings.widgetMiniPos, expanded, displays) : expanded;
+}
+function toggleWidget() {
+  if (widget && !widget.isDestroyed()) { widget.close(); return; }
+  const mode = engine.s.settings.widgetMode, b = widgetBoundsFor(mode), min = mode === 'mini' ? WIDGET_MINI : WIDGET_MIN;
+  // Transparent so the pill and the panel keep their rounded shapes; the page draws the surface.
+  widget = new BrowserWindow({ ...b, minWidth: min.width, minHeight: min.height, frame: false, transparent: true, backgroundColor: '#00000000', alwaysOnTop: true, resizable: mode !== 'mini', maximizable: false, skipTaskbar: true, title: 'Focus widget', webPreferences: web });
+  widget.setAlwaysOnTop(true, 'screen-saver'); widget.loadFile(page('widget.html'));
+  let t: NodeJS.Timeout; const save = () => { clearTimeout(t); t = setTimeout(() => { if (!widget || widget.isDestroyed()) return; const r = widget.getBounds();
+    engine.updateSettings(engine.s.settings.widgetMode === 'mini' ? { widgetMiniPos: { x: r.x, y: r.y } } : { widgetBounds: r }); }, 400); };
+  widget.on('move', save); widget.on('resize', save); widget.on('closed', () => { widget = null; });
+}
+/** Mini <-> expanded. Only the window changes; the Focus timer is not touched. */
+function setWidgetMode(mode: WidgetMode) {
+  engine.updateSettings({ widgetMode: mode }); if (!widget || widget.isDestroyed()) return;
+  const b = widgetBoundsFor(mode), min = mode === 'mini' ? WIDGET_MINI : WIDGET_MIN;
+  widget.setMinimumSize(Math.min(min.width, b.width), Math.min(min.height, b.height)); widget.setResizable(mode !== 'mini'); widget.setBounds(b); widget.setMinimumSize(min.width, min.height);
+}
+const notifiedCheers = new Set<string>();
+function notify(title: string, body: string) { if (Notification.isSupported()) new Notification({ title, body, silent: false }).show(); }
+/** Focus reminder. Windows toasts and Linux notification servers show an image, so there it carries the message's 3D artwork
+ *  (Microsoft Fluent Emoji, MIT, shipped in renderer/reminders); elsewhere, or if the image is missing, the plain emoji goes in the title. */
+function reminderNotification(m: C.ReminderMessage) {
+  const file = path.join(__dirname, '..', 'renderer', 'reminders', `${m.art}.png`), img = (process.platform === 'win32' || process.platform === 'linux') && fs.existsSync(file) ? nativeImage.createFromPath(file) : null;
+  const art = img && !img.isEmpty() ? img : null;
+  return { options: { title: art ? m.title : `${m.emoji} ${m.title}`, body: m.body, silent: false, ...(art ? { icon: art } : {}) }, art: !!art };
+}
+/** A material reminder; clicking it opens the quiz for the current material. */
+function showMaterialReminder(m: { title: string; body: string }) {
+  if (!Notification.isSupported()) return; const n = new Notification({ title: m.title, body: m.body, silent: false });
+  n.on('click', () => { showMain(); const w = main!.webContents, go = () => w.send('focus:open', { view: 'quiz' }); if (w.isLoading()) w.once('did-finish-load', go); else go(); }); n.show();
+}
+function showReminder(m: C.ReminderMessage) {
+  if (!Notification.isSupported()) return; const n = new Notification(reminderNotification(m).options);
+  n.on('click', () => showMain()); n.show();
+}
+function managePrompt(snap: ReturnType<Engine['snapshot']>) {
+  if (snap.idlePrompt && !promptWin) {
+    promptWin = new BrowserWindow({ width: 400, height: 330, frame: false, alwaysOnTop: true, resizable: false, minimizable: false, skipTaskbar: true, center: true, title: 'Still there?', backgroundColor: nativeTheme.shouldUseDarkColors ? '#20232B' : '#FFFFFF', webPreferences: web });
+    promptWin.setAlwaysOnTop(true, 'screen-saver'); promptWin.loadFile(page('prompt.html')); promptWin.on('closed', () => { promptWin = null; });
+  } else if (!snap.idlePrompt && promptWin) { promptWin.close(); promptWin = null; }
+  // a due schedule asks before starting; closing the window leaves the question answerable from the main window, widget and tray
+  if (snap.schedulePrompt && !confirmWin && dismissedCue !== lastCue) {
+    confirmWin = new BrowserWindow({ width: 420, height: 330, frame: false, alwaysOnTop: true, resizable: false, minimizable: false, skipTaskbar: true, center: true, title: 'Start Focus?', backgroundColor: nativeTheme.shouldUseDarkColors ? '#20232B' : '#FFFFFF', webPreferences: web });
+    confirmWin.setAlwaysOnTop(true, 'screen-saver'); confirmWin.loadFile(page('confirm.html'));
+    confirmWin.on('closed', () => { confirmWin = null; if (engine.snapshot().schedulePrompt) dismissedCue = lastCue; });
+  } else if (!snap.schedulePrompt && confirmWin) { const w = confirmWin; confirmWin = null; w.close(); }
+}
+function cues(snap: ReturnType<Engine['snapshot']>) {
+  if (snap.schedulePromptAt && snap.schedulePromptAt !== lastCue && snap.schedulePrompt) { lastCue = snap.schedulePromptAt; notify('Scheduled Focus session', `Start your ${Math.round(snap.schedulePrompt.durationMs / 60000)}-minute session? Nothing starts until you confirm.`); }
+  const key = snap.breakOffer ? `${snap.breakOffer.kind}-${snap.sessionsToday.length}` : '';
+  if (key && key !== lastOffer) notify('Session complete', snap.breakOffer!.kind === 'short' ? 'Take a 5-minute break?' : 'Take a longer break?'); lastOffer = key;
+}
+function broadcast() {
+  const snap: any = engine.snapshot(); cues(snap); managePrompt(snap);
+  const sc = screenChecks?.view(); snap.screenCheck = sc && sc.session ? { on: true, checking: sc.checking, kind: sc.session.kind } : { on: false, checking: false };
+  // Session moments (start, finish, two in a row, break) appear on one window only: the floating timer when it is showing, else the main window.
+  const visible = (w: BrowserWindow | null) => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+  snap.cheerTarget = visible(widget) ? 'widget' : visible(main) ? 'main' : null;
+  if (!snap.cheerTarget) for (const c of snap.cheers ?? []) if (c.kind === 'focus-pair' && !notifiedCheers.has(c.id)) { notifiedCheers.add(c.id); notify('Congratulations!', 'Two Focus sessions in a row today. Great rhythm.'); }
+  for (const w of [main, widget, promptWin, confirmWin, soundWin]) if (w && !w.isDestroyed()) w.webContents.send('focus:state', snap); // every open window gets live updates (countdowns included)
+  if (tray) { tray.setImage(icon(snap.focusActive, snap.screenCheck.on)); tray.setToolTip((snap.focusActive ? `Focus ${snap.timer.status === 'paused' ? '(paused) ' : ''}${fmt(snap.remainingMs)}` : 'Focus - idle') + (snap.screenCheck.on ? ' · Screen checks ON' : '')); }
+}
+function buildTrayMenu() {
+  const act = engine.snapshot().focusActive;
+  tray!.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Focus', click: showMain }, { label: 'Show / hide floating widget', click: toggleWidget },
+    ...(engine.snapshot().schedulePrompt ? [{ label: 'Start scheduled session now', click: () => engine.focus.confirmSchedule() }, { label: 'Skip today\'s scheduled session', click: () => engine.focus.dismissSchedule() }] : []),
+    { label: act ? 'Stop Focus Mode' : 'Start Focus Mode', click: () => (act ? engine.stop() : engine.startFocus()) },
+    { type: 'separator' }, { label: 'Quit', click: () => { quitting = true; app.quit(); } }]));
+}
+
+app.whenReady().then(() => {
+  if (!primaryInstance) return;
+  engine = new Engine(new FileStore(path.join(app.getPath('userData'), 'state.json')));
+  nativeTheme.themeSource = engine.s.settings.theme; applyAutostart(engine.s.settings.startAtLogin); createSoundWindow();
+  Menu.setApplicationMenu(null);
+  // The AI key is encrypted with the operating system's secure storage. Where that is unavailable it is kept only in memory until you quit.
+  const keyFile = path.join(app.getPath('userData'), 'ai-key.bin'); let memKey: string | null = null;
+  const secrets: SecretStore = { get secure() { return safeStorage.isEncryptionAvailable(); },
+    get: () => { if (memKey) return memKey; try { return safeStorage.decryptString(fs.readFileSync(keyFile)); } catch { return null; } },
+    set: v => { memKey = v; if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(keyFile, safeStorage.encryptString(v), { mode: 0o600 }); },
+    clear: () => { memKey = null; fs.rmSync(keyFile, { force: true }); } };
+  study = new StudyService({ ocr, engine, store: new FileStore(path.join(app.getPath('userData'), 'study.json')), blobs: new FileBlobs(path.join(app.getPath("userData"), "materials")), secrets });
+  challenges = new ChallengeService(study);
+  void activeWindowSupport().then(r => { practiceSupport = r; });
+  // Under the headless check there is no window manager or real input, so the probes are simulated there (FOCUS_SMOKE_DIR only).
+  practice = new PracticeService({ store: new FileStore(path.join(app.getPath('userData'), 'practice.json')), core: engine.core, onChange: () => engine.ping(),
+    probe: { activeWindow: () => (process.env.FOCUS_SMOKE_DIR ? Promise.resolve(smokeWin) : getActiveWindow()), idleMs: () => (process.env.FOCUS_SMOKE_DIR ? 1000 : powerMonitor.getSystemIdleTime() * 1000), support: () => practiceSupport } });
+  // Optional screen checks: the capture stays in memory, is read by the local OCR, and is wiped right after. Nothing is written to disk.
+  const screenSupport = (): { supported: boolean; reason: string } => process.env.FOCUS_SMOKE_DIR ? { supported: true, reason: 'Simulated for this check.' }
+    : process.platform === 'win32' ? { supported: true, reason: 'Windows: the screen is captured in memory and read on this computer.' }
+    : process.platform === 'linux' && !(process.env.XDG_SESSION_TYPE === 'wayland' || process.env.WAYLAND_DISPLAY) ? { supported: true, reason: 'X11: the screen is captured in memory and read on this computer.' }
+    : { supported: false, reason: process.platform === 'linux' ? 'Wayland asks you to pick the screen every time, so automatic checks are not possible there. Log in with an X11 session to use them.' : 'Screen checks are supported on Windows and Ubuntu (X11).' };
+  screenChecks = new ScreenCheckService({ store: new FileStore(path.join(app.getPath('userData'), 'screen.json')), ocr, onChange: () => engine.ping(), support: screenSupport,
+    capture: async () => { const d = screen.getPrimaryDisplay(), scale = Math.min(1, 1920 / (d.size.width * d.scaleFactor)); const [src] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * d.scaleFactor * scale), height: Math.round(d.size.height * d.scaleFactor * scale) } }); return src && !src.thumbnail.isEmpty() ? src.thumbnail.toPNG() : null; },
+    currentSession: k => (k === 'focus' ? (engine.s.timer.status !== 'idle' ? `s${engine.s.timer.startedAt}` : null) : practice.s.session?.id ?? null),
+    materialText: id => { const m = study.s.materials.find(x => x.id === id); return m ? { name: m.name, text: C.materialText(study.d.blobs.read(m.id)) } : null; } });
+  const paths = ipcPaths(process.platform, process.env, os.homedir(), os.userInfo().username);
+  startHostLink(engine, paths, { onListenError: e => { registrations.push({ browser: 'All', status: 'error', message: `The browser connection could not start (${(e as NodeJS.ErrnoException).code ?? e.message}). Restart Focus; if it keeps happening, another program may be using it.` }); }, onOpen: (view, site) => { showMain(); main?.webContents.send('focus:open', { view, site }); }, onTabMatch: h => practice.reportTab(h), practiceHosts: () => practice.trackedHosts() });
+  try { registrations = registerNativeHost({ platform: process.platform, home: os.homedir(), env: process.env, dir: paths.dir, electronPath: process.env.APPIMAGE || process.execPath, hostScript: path.join(__dirname, 'native-host.js') }); }
+  catch (e: any) { registrations = [{ browser: 'All', status: 'error', message: `Could not register the browser connection: ${e.message}` }]; }
+  tray = new Tray(icon(false)); tray.on('click', showMain); buildTrayMenu();
+  createMain(process.argv.includes('--hidden'));
+  engine.subscribe(() => { broadcast(); buildTrayMenu(); });
+  const idleOk = detectCompat(process.platform, process.env).find(i => i.id === 'idleDetection')?.status === 'ok'; engine.idleSupported = idleOk;
+  let beat = 0; setInterval(() => { void practice.tick(); void screenChecks.tick(); if (++beat % 5 === 0) challenges.readiness(); engine.tick(); if (!process.env.FOCUS_SMOKE_DIR) { const rm = engine.reminderTick(); if (rm) showReminder(rm.message); const br = engine.batchReminderTick(); if (br) showMaterialReminder(br); } if (!process.env.FOCUS_SMOKE_DIR) engine.reportIdle(idleOk ? powerMonitor.getSystemIdleTime() * 1000 : null); broadcast(); }, 1000);
+  ipcMain.handle('focus:state', () => engine.snapshot());
+  ipcMain.handle('focus:compat', () => fullCompat({ platform: process.platform, env: process.env, frontWindow: () => activeWindowSupport(), screen: screenSupport,
+    ocrData: () => { try { return fs.existsSync(createRequire(path.join(__dirname, 'x.js')).resolve('@tesseract.js-data/eng/4.0.0/eng.traineddata.gz')); } catch { return false; } }, python: findPython,
+    secureStorage: () => safeStorage.isEncryptionAvailable(), notifications: () => Notification.isSupported(), browsers: () => registrations, extensions: () => engine.extensions }));
+  ipcMain.handle('focus:action', (_e, name: string, arg: any) => {
+    if (name === 'toggleWidget') { toggleWidget(); return { ok: true }; }
+    if (name === 'hideWidget') { if (widget && !widget.isDestroyed()) widget.close(); return { ok: true }; } // the timer keeps running
+    if (name === 'widgetMode') { if (arg !== 'mini' && arg !== 'expanded') return { ok: false, error: 'Unknown widget mode' }; setWidgetMode(arg); return { ok: true }; }
+    if (name === 'studyPickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Choose study material', properties: ['openFile'], filters: [{ name: 'Study material', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'py', 'js', 'ts', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'sh', 'sql', 'html', 'css', 'json', 'yaml', 'yml', 'xml'] }, { name: 'All files', extensions: ['*'] }] });
+      return r.canceled ? { ok: true, value: null } : handleStudyAction(study, 'studyAddFile', { path: r.filePaths[0] }); })();
+    const extra = { sc: screenChecks, ch: challenges, pr: practice, wipeApp: () => engine.core.resetAll(), wipePractice: () => { screenChecks.reset(); practice.s = emptyPractice(); fs.rmSync(path.join(app.getPath('userData'), 'practice.json'), { force: true }); stopActiveWindowWatcher(); } };
+    if (name === 'challengePickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Attach your work (optional)', properties: ['openFile'] }); return { ok: true, value: r.canceled ? null : r.filePaths[0] }; })();
+    if (name === 'deleteAllData' || /^(study|draft|ai|challenge|practice|screen)/.test(name)) return handleStudyAction(study, name, arg, extra).then(r => { if (r?.ok) challenges.readiness(); return r ?? { ok: false, error: 'Unknown action' }; });
+    const r = handleAction(engine, name, arg);
+    if (r.ok && name === 'settings') { nativeTheme.themeSource = engine.s.settings.theme; applyAutostart(engine.s.settings.startAtLogin); }
+    return r;
+  });
+});
+// Headless check only: every script error or security-policy violation in any window is recorded, so a broken screen cannot pass silently.
+const pageErrors: string[] = [];
+if (process.env.FOCUS_SMOKE_DIR) app.on('browser-window-created', (_e, w) => w.webContents.on('console-message', (_ev, level, message, line, src) => {
+  if (level >= 3 || /Content Security Policy|Refused to/.test(message)) pageErrors.push(`${path.basename(String(src))}:${line} ${message}`.slice(0, 300));
+}));
+if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless verification hook, inert unless the env var is set
+  const dir = process.env.FOCUS_SMOKE_DIR!, wait = (ms: number) => new Promise(r => setTimeout(r, ms)), js = (c: string) => main!.webContents.executeJavaScript(c).catch((e: Error) => { throw new Error('JS failed: ' + c.slice(0, 110) + ' :: ' + e.message); });
+  const shot = async (n: string) => fs.writeFileSync(path.join(dir, n + '.png'), (await main!.webContents.capturePage()).toPNG());
+  await wait(2500); showMain(); const out: any = { tray: !!tray };
+  // FOCUS_THEME=dark runs the whole check in the dark theme (saved as the app's own setting, so nothing switches it back).
+  if (process.env.FOCUS_THEME === 'dark' || process.env.FOCUS_THEME === 'light') { engine.updateSettings({ theme: process.env.FOCUS_THEME }); nativeTheme.themeSource = process.env.FOCUS_THEME; await wait(500); }
+  // FOCUS_STYLE=bold / FOCUS_PALETTE=indigo run it in the other Settings > Appearance choices.
+  if (process.env.FOCUS_STYLE || process.env.FOCUS_PALETTE) { engine.updateSettings({ ...(process.env.FOCUS_STYLE ? { style: process.env.FOCUS_STYLE as any } : {}), ...(process.env.FOCUS_PALETTE ? { palette: process.env.FOCUS_PALETTE as any } : {}) }); await wait(800); }
+  out.look = await js("document.documentElement.dataset.style + '/' + document.documentElement.dataset.palette + '/' + document.documentElement.dataset.mode"); out.theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  const axeIn = (w: BrowserWindow) => w.webContents.executeJavaScript(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id + ":" + v.nodes[0].target.join(" ")))');
+  const qs = Array.from({ length: 60 }, (_, i) => ({ type: i % 5 === 4 ? 'short' : 'mc', prompt: `Which statement about topic${i} alpha${i} is correct?`, options: [`right answer ${i}`, `wrong one ${i}`, `wrong two ${i}`], answer: 0, answers: [`ans${i}`], explanation: `Because rule ${i} says so.`, source: 'networking.md §' + i }));
+  engine.addSite('youtube.com', true); engine.addQuestions(qs, 'Networking notes'); await wait(300);
+  await js("document.getElementById('tab-study').click()"); await wait(500); await shot('study');
+  await js("document.getElementById('tab-quiz').click()"); await wait(400); await shot('quiz-idle');
+  engine.startQuiz('youtube.com'); await wait(1500); await shot('quiz-active');
+  out.emInSettings = await js("!!document.querySelector('#view-settings #emCard') && !!document.getElementById('emConfirm')"); out.emInQuiz = await js("!!document.querySelector('#view-quiz #emCard')");
+  { // emergency bypass, Settings: reason, then (wait fast-forwarded here) an explicit confirmation step; answered "Keep blocking"
+    await js("document.getElementById('tab-settings').click(); document.querySelector('#emCard > summary').click()"); await wait(500); await shot('settings-top'); engine.requestEmergency('Need the bank site for a payment'); engine.s.emergency.pending!.requestedAt -= C.DEFAULTS.emergencyWaitMs; engine.tick(); await wait(1300);
+    out.emGoEnabled = await js("!document.getElementById('emGo').disabled"); await js("document.getElementById('emGo').click()"); await wait(300);
+    out.emConfirmText = await js("document.getElementById('emConfirm').hidden ? null : document.getElementById('emConfirmQ').textContent"); out.emConfirmFocused = await js("document.activeElement && document.activeElement.id");
+    out.axeConfirm2 = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ";axe.run(document.getElementById('emCard'),{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))"); await shot('emergency-confirm');
+    await js("document.getElementById('emNo').click()"); await wait(200); out.emStillOff = !engine.s.emergency.activeUntil; engine.cancelEmergency(); await wait(300); await js("document.getElementById('emCard').open = false; document.getElementById('tab-quiz').click()"); await wait(300); }
+  out.soundUi = !!soundWin && !soundWin.isVisible() && await js("!!document.querySelector('#view-settings #soundCard #sndVol') && !!document.querySelector('#view-settings #idleCard #aiMin') && !document.querySelector('#view-today #soundCard') && document.getElementById('aiMin').value === '90' && document.getElementById('sndLead').value === '6' && !!document.querySelector('#view-today #autoPomo') && document.getElementById('autoPomo').checked === false");
+  out.remCard = await js("document.getElementById('remOn').checked && document.getElementById('remPause').textContent"); out.reminderArt = C.REMINDER_MESSAGES.filter(m => reminderNotification(m).art).length;
+  out.activeText = await js("document.getElementById('qLegend').textContent"); out.questionKind = await js("window.__q && window.__q.kind"); out.optionCount = await js("document.querySelectorAll('#qBody button.opt').length"); out.shortInput = await js("!!document.getElementById('shortIn')"); out.timer = await js("document.getElementById('qTime').textContent");
+  { // answering by clicking: one click counts, shows right or wrong (not the correct answer), then moves on by itself
+    const first = engine.snapshot().quiz.active!.index; out.clickedKind = out.questionKind;
+    if (out.questionKind === 'mc') await js("document.querySelector('#qBody button.opt').click()"); else await js("document.getElementById('shortIn').value = 'definitely wrong'; document.getElementById('qSubmit').click()");
+    await wait(400); out.feedback = await js("document.getElementById('qFb').textContent"); out.feedbackHidesAnswer = !(await js("document.getElementById('activeCard').textContent")).includes('Because rule'); await shot('quiz-feedback');
+    out.advancedTooEarly = (await js("window.__q && window.__q.index")) !== first; await wait(1700); out.advancedAfter = (await js("window.__q && window.__q.index")) === first + 1; }
+  let n = out.clickedKind === 'mc' ? 1 : 0; while (engine.snapshot().quiz.active) { const a = engine.snapshot().quiz.active!; engine.answerQuiz(n++ < 16 ? 0 : 1, a.index); } // 16/20 -> retry verdict
+  await wait(1200);
+  { // completion comes forward as a dialog over a blurred page; Esc puts it back in place
+    out.done = await js("(() => { const c = document.getElementById('resultCard'), b = document.getElementById('resultBackdrop'); return { modal: c.classList.contains('result-modal'), role: c.getAttribute('role'), ariaModal: c.getAttribute('aria-modal'), title: document.getElementById('resultTitle').textContent, backdrop: !b.hidden, blur: getComputedStyle(b).backdropFilter, fixed: getComputedStyle(c).position, focus: document.activeElement && document.activeElement.id }; })()");
+    await shot('quiz-complete-dialog'); out.axeDone = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ";axe.run(document.getElementById('resultCard'),{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))");
+    await js("document.getElementById('resultClose').focus(); document.getElementById('resultCard').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))"); await wait(200);
+    out.doneClosed = await js("(() => { const c = document.getElementById('resultCard'); return { modal: c.classList.contains('result-modal'), visible: !c.hidden, backdrop: !document.getElementById('resultBackdrop').hidden, title: document.getElementById('resultTitle').textContent }; })()"); }
+  await js("document.getElementById('showReview').click()"); await wait(600); await shot('quiz-result');
+  out.result = engine.s.lastResult && { verdict: engine.s.lastResult.verdict, correct: engine.s.lastResult.correct }; out.reviewShown = await js("document.getElementById('review').children.length");
+  try { // a set under 30 questions (25 eligible, quiz length 20): after 20 right answers it offers to finish the set or stop with the grace unlock
+    try { engine.stop(); } catch { /* not running */ } engine.core.d.cooldown = { until: null, hardQuizDue: false, lastSeen: 0 }; engine.core.d.hardAttempt = 1; const d = engine.core.d, bank = d.bank, now = Date.now(), h = C.currentBatch(d, now)!, keys = [...new Set(C.batchQuestions(d, h).map(C.matchKey))];
+    d.qstate = Object.fromEntries(keys.map((k, i) => [k, i < 25 ? { cleared: false, missed: false, coolUntil: null, at: now } : { cleared: true, missed: false, coolUntil: now + C.CORRECT_COOLDOWN_MS, at: now }])); // 25 eligible in the current material
+    engine.core.startQuiz('youtube.com'); out.cpSet = engine.core.d.activeQuiz?.questionIds.length; const right = (q: C.Question) => (q.kind === 'mc' ? q.answer as number : (q.answer as string[])[0]);
+    while (engine.core.d.activeQuiz && !engine.core.d.activeQuiz.awaiting) { const aq = engine.core.d.activeQuiz; engine.answerQuiz(right(bank.find(q => q.id === aq.questionIds[aq.index])!), aq.index); }
+    await js("document.getElementById('tab-quiz').click()"); await wait(900);
+    out.cp = await js("({ shown: !document.getElementById('cpCard').hidden, questionHidden: document.getElementById('activeCard').hidden, head: document.getElementById('cpHead').textContent, text: document.getElementById('cpText').textContent, go: document.getElementById('cpGo').textContent, stop: document.getElementById('cpStop').textContent, focus: document.activeElement && document.activeElement.id })");
+    out.axeCheckpoint = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ";axe.run(document.getElementById('cpCard'),{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))"); await shot('quiz-checkpoint');
+    await js("document.getElementById('cpStop').click()"); await wait(700); const lr = engine.core.d.lastResult; out.cpResult = lr && { verdict: lr.verdict, unlock: lr.unlock, total: lr.total, answered: lr.answered, msg: await js("document.getElementById('resultMsg').textContent") };
+    out.cpGraceMin = Math.round(((engine.core.d.unlocks.siteUnlocks['youtube.com'] ?? 0) - Date.now()) / 60000); await shot('quiz-grace-result');
+    engine.core.d.unlocks = { siteUnlocks: {}, allUnlockUntil: null }; engine.tick(); } catch (e) { out.cpError = String(e); engine.core.d.activeQuiz = null; }
+  engine.stop(); { const n = new Date(), hh = String(n.getHours()).padStart(2, '0'), mm = String(n.getMinutes()).padStart(2, '0');
+    engine.focus.saveSchedule({ days: [0, 1, 2, 3, 4, 5, 6], start: `${hh}:${mm}`, durationMs: 50 * 60000 }); engine.tick(); await wait(1200);
+    const cw = BrowserWindow.getAllWindows().find(w => w.getTitle() === 'Start Focus?'); out.confirmShown = !!cw; out.axeConfirm = cw ? await axeIn(cw) : 'no window'; out.startedBeforeConfirm = engine.snapshot().focusActive; if (cw) fs.writeFileSync(path.join(dir, 'confirm.png'), (await cw.webContents.capturePage()).toPNG());
+    engine.focus.confirmSchedule(); await wait(600); out.startedAfterConfirm = engine.snapshot().focusActive; out.confirmClosed = !BrowserWindow.getAllWindows().some(w => w.getTitle() === 'Start Focus?'); engine.stop(); engine.focus.removeSchedule(engine.snapshot().schedules[0].id); }
+  { // focus length under the timer: 25 / 45 / Custom (25-180), the same setting as the Focus tab field; Bold drops the check on "unlocked" and "Completed" chips
+    await js("document.getElementById('tab-today').click()"); await wait(400); const ms = () => engine.snapshot().settings.focusMs / 60000;
+    await js("document.querySelector('input[name=durPick][value=\"45\"]').click()"); await wait(500); const d45 = ms();
+    await js("document.querySelector('input[name=durPick][value=custom]').click()"); await wait(200); const customShown = await js("!document.getElementById('durCustom').hidden && document.activeElement.id");
+    await js("document.getElementById('durMin').value = '200'; document.getElementById('durSet').click()"); await wait(500); const badErr = await js("document.getElementById('durErr').textContent"), afterBad = ms();
+    await js("document.getElementById('durMin').value = '60'; document.getElementById('durSet').click()"); await wait(700); const d60 = ms(); const field = await js("document.getElementById('focusMin').value");
+    await shot('today-duration'); const axeDur = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ";axe.run(document.querySelector('#view-today .durpick'),{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))");
+    const sw = await js("(() => { const i = document.getElementById('autoPomo'); return { role: i.getAttribute('role'), w: i.getBoundingClientRect().width, look: getComputedStyle(i).appearance, inToday: !!i.closest('#view-today') }; })()");
+    await js("document.querySelector('input[name=durPick][value=\"25\"]').click()"); await wait(500);
+    const bold = await js("(() => { const prev = document.documentElement.dataset.style; document.documentElement.dataset.style = 'bold'; const a = document.createElement('span'), b = document.createElement('span'); a.className = 'chip ok nocheck'; b.className = 'chip ok'; document.body.append(a, b); const r = { nocheck: getComputedStyle(a, '::before').content, plain: getComputedStyle(b, '::before').content }; a.remove(); b.remove(); document.documentElement.dataset.style = prev; return r; })()");
+    out.dur = { d45, customShown, badErr, afterBad, d60, field, axeDur, sw, back: ms(), bold }; }
+  engine.updateSettings({ focusMs: 90 * 60000 }); engine.startFocus(); toggleWidget(); engine.focus.saveSchedule({ days: [1, 2, 3, 4, 5], start: '09:00', durationMs: 50 * 60000 });
+  engine.reportIdle(5 * 60000); await wait(900); const pw = BrowserWindow.getAllWindows().find(w => w.getTitle() === 'Still there?');
+  out.promptShown = !!pw; out.axePrompt = pw ? await axeIn(pw) : 'no window'; out.promptText = pw ? await pw.webContents.executeJavaScript("document.getElementById('pc').textContent") : null; await wait(2100); out.promptTextLater = pw && !pw.isDestroyed() ? await pw.webContents.executeJavaScript("document.getElementById('pc').textContent") : null; if (pw) fs.writeFileSync(path.join(dir, 'prompt.png'), (await pw.webContents.capturePage()).toPNG());
+  engine.reportIdle(100); await wait(600); out.promptClosedAfterInput = !BrowserWindow.getAllWindows().some(w => w.getTitle() === 'Still there?'); out.stillFocusing = engine.snapshot().focusActive;
+  await js("document.getElementById('tab-focus').click()"); await wait(500); await shot('focus-tab');
+  engine.reportIdle(5 * 60000); await wait(5500); engine.reportIdle(5 * 60000 + 5500); out.stoppedWhenUnanswered = !engine.snapshot().focusActive && engine.s.sessions.at(-1)?.outcome === 'idle-stopped';
+  { // study materials: real fixture files + real OCR, a mock model on this computer, the consent step, drafts and activation
+    const FX = process.env.FOCUS_FIXTURES!, srv = http.createServer((q, r) => { let b = ''; q.on('data', c => (b += c)); q.on('end', () => { const msgs = JSON.parse(b).messages, user: string = msgs[1].content;
+      if (msgs[0].content.includes('practice challenges')) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ challenges: [{ kind: 'math', title: 'Hosts in a /26', prompt: 'How many usable host addresses are in a /26 network? Give just the number.', answers: ['62'] }, { kind: 'code', title: 'Add two numbers', prompt: 'Write add(a, b) that returns the sum of the two numbers.', language: 'javascript', fn: 'add', starter: 'function add(a, b) {\n  // your code\n}', cases: [{ args: [1, 2], expected: 3 }, { args: [-5, 5], expected: 0 }, { args: [2.5, 0.5], expected: 3, hidden: true }] }, { kind: 'networking', title: 'Address the interface', prompt: 'Give G0/0 the address 192.168.1.1/24, enable it, and paste the interface configuration.', patterns: ['ip address 192.168.1.1 255.255.255.0', 'no shutdown'] }, { kind: 'other', title: 'Explain the root bridge', prompt: 'In your own words, explain how STP chooses the root bridge.', instructions: 'Paste your explanation.' }] }) } }] })); return; }
+      const count = Number(/exactly (\d+) questions/.exec(user)![1]), label = /\[\[(.*?)\]\]/.exec(user)?.[1] ?? 'topic';
+      const qs = Array.from({ length: count }, (_, i) => i % 3 === 2 ? { type: 'short', prompt: `Which term in ${label} names idea number ${i}?`, answers: [`term${i}`], explanation: `Stated in ${label}.`, ref: label } : { type: 'mc', prompt: `According to ${label}, which statement ${i} is correct?`, options: [`Correct statement ${i}`, 'A wrong statement', 'Another wrong one'], answer: 0, explanation: `See ${label}.`, ref: label });
+      r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ questions: qs.concat([{ type: 'essay', prompt: 'Write about everything in detail please' } as any]) }) } }] })); }); });
+    await new Promise<void>(r => srv.listen(0, '127.0.0.1', r)); const port = (srv.address() as any).port;
+    study.setProvider({ kind: 'local', format: 'openai', baseUrl: `http://127.0.0.1:${port}/v1`, model: 'mock-llama' });
+    const t1 = Date.now(); const md = await study.addFile(path.join(FX, 'guide.md')); const pdf = await study.addFile(path.join(FX, 'text.pdf')); const scan = await study.addFile(path.join(FX, 'scanned.pdf')); await study.addFile(path.join(FX, 'routing.docx')); await study.addTopic('OSPF areas');
+    out.materials = study.view().materials.map(m => `${m.kind}:${m.sections}s:${m.ocrPages}ocr`); out.extractMs = Date.now() - t1; out.ocrWarning = scan.warnings.join(' ');
+    await js("document.getElementById('tab-materials').click()"); await wait(1500); await shot('materials-list');
+    out.dupRefused = (await handleAction(engine, 'noop', null)).ok === false && await study.addFile(path.join(FX, 'guide.md')).then(() => false, (e: Error) => e.message);
+    study.setProvider({ kind: 'cloud', format: 'anthropic', baseUrl: 'https://api.example.com', model: 'claude-x' }); await wait(1300);
+    await js("[...document.querySelectorAll('#matList button')].find(b => b.textContent === 'Generate questions').click()"); await wait(500);
+    out.consentShown = await js("!document.getElementById('consentCard').hidden"); out.sendDisabledBefore = await js("document.getElementById('consentGo').disabled"); await shot('materials-consent');
+    await js("document.getElementById('consentBox').click()"); out.sendEnabledAfterTick = !(await js("document.getElementById('consentGo').disabled")); await js("document.getElementById('consentCancel').click()"); out.logAfterCancel = study.view().consentLog.length;
+    study.setProvider({ kind: 'local', format: 'openai', baseUrl: `http://127.0.0.1:${port}/v1`, model: 'mock-llama' }); await wait(1200);
+    await js("[...document.querySelectorAll('#matList button')].find(b => b.textContent === 'Generate questions').click()"); await wait(2500);
+    out.drafts = study.view().drafts.map(d => `${d.questions.length}q/${d.dropped.length}dropped:${d.questions[0].source}`); await shot('materials-drafts');
+    await js("[...document.querySelectorAll('#draftList button')].find(b => b.textContent === 'Edit').click()"); await wait(500); out.editFormShown = await js("!!document.querySelector('#draftList textarea')"); await shot('materials-edit'); await js("[...document.querySelectorAll('#draftList button')].find(b => b.textContent === 'Cancel').click()"); await wait(600);
+    const before = engine.s.bank.length; await js("[...document.querySelectorAll('#draftList button')].find(b => b.textContent.startsWith('Activate')).click()"); await wait(1200); out.bankGrew = engine.s.bank.length - before; out.logEntries = study.view().consentLog.map(l => l.provider); (globalThis as any).__mock = srv; // kept running for the challenge steps below
+  }
+  { // challenges: opt-in through the real UI, generation by the mock model, solving a full set (real code runner), then a practice session
+    const L: any = (out.lab = {}), axeSrc = fs.readFileSync(process.env.FOCUS_AXE!, 'utf8');
+    const click = (sel: string, text?: string) => js(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const el = ${text === undefined ? 'els[0]' : `els.find(b => b.textContent.trim() === ${JSON.stringify(text)})`}; if (!el) return false; el.click(); return true; })()`);
+    const inRow = (name: string, label: string) => js(`(() => { const li = [...document.querySelectorAll('#matList li.matrow')].find(x => x.querySelector('strong').textContent === ${JSON.stringify(name)}); const b = li && [...li.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
+    const section = (title: string) => `[...document.querySelectorAll('#runList section.chal')].find(x => x.querySelector('h3').textContent.startsWith(${JSON.stringify(title)}))`;
+    const fill = (title: string, value: string) => js(`(() => { const s = ${section(title)}; if (!s) return false; s.querySelector('textarea, input[type=text]').value = ${JSON.stringify(value)}; s.querySelector('button.primary').click(); return true; })()`);
+    const fbOf = (title: string) => js(`(() => { const s = ${section(title)}; return s ? (s.querySelector('.fb') ? s.querySelector('.fb').textContent : '') : 'GONE'; })()`);
+    try {
+      engine.stop(); engine.core.d.cooldown = { until: null, hardQuizDue: false, lastSeen: 0 }; engine.core.d.unlocks = { siteUnlocks: {}, allUnlockUntil: null };
+      L.noChoiceYet = (study.view().materials.find(m => m.name === 'guide.md')!.challenge ?? null) === null;
+      await js("document.getElementById('tab-materials').click()"); await wait(1200); L.panelOpened = await inRow('guide.md', 'Challenges'); await wait(500);
+      await click('.chpanel button', 'Turn challenges on'); await wait(700); L.needsAKind = await js("document.querySelector('.chpanel .err').textContent");
+      await js("document.querySelectorAll('.chpanel input[type=checkbox]').forEach(c => c.click())"); await click('.chpanel button', 'Turn challenges on'); await wait(1300);
+      L.enabledKinds = study.view().materials.find(m => m.name === 'guide.md')!.challenge; await shot('lab-materials-panel');
+      L.gen = await click('.chpanel button', 'Generate challenges'); await wait(3000); L.genError = await js("document.getElementById('matErr').textContent"); L.draftItems = challenges.view().drafts.map(d => d.items.length);
+      await js("document.getElementById('tab-challenges').click()"); await wait(1500); await shot('lab-drafts'); await click('#chDrafts button', 'Activate 4'); await wait(1300); L.pool = challenges.view().pool.map(c => `${c.kind}:${c.grading}`);
+      await js("(() => { const i = document.getElementById('chalCount'); i.value = 4; i.dispatchEvent(new Event('change')); })()"); await wait(1600); L.ready = challenges.view().ready; L.startEnabled = !(await js("document.getElementById('chalStart').disabled"));
+      await click('#chalStart'); await wait(1600); L.runItems = await js("[...document.querySelectorAll('#runList section.chal h3')].map(h => h.firstChild.textContent)"); await shot('lab-run');
+      L.labels = await js("[...document.querySelectorAll('#runList .chip')].map(c => c.textContent)");
+      await js("(() => { const t = document.querySelector('#runList textarea.code'); t.value = 'function add(a, b) { return 0; }'; t.focus(); return true; })()"); await wait(2600); L.focusAndTextKept = await js("document.activeElement.classList.contains('code') && document.activeElement.value === 'function add(a, b) { return 0; }'");
+      L.axeRun = await js(axeSrc + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id + ":" + v.nodes[0].target.join(" ")))');
+      await fill('Hosts in a /26', '64'); await wait(1000); L.wrongAnswer = await fbOf('Hosts in a /26'); await fill('Hosts in a /26', '62'); await wait(1000);
+      await fill('Add two numbers', 'function add(a, b) { return a < 0 ? a + b : a - b; }'); await wait(3000); L.codeWrong = await fbOf('Add two numbers'); await fill('Add two numbers', 'function add(a, b) { return a + b; }'); await wait(3000);
+      await fill('Address the interface', 'interface G0/0\n ip address 192.168.1.1 255.255.255.0'); await wait(1000); L.matchMissing = await fbOf('Address the interface'); await fill('Address the interface', 'interface G0/0\n ip address 192.168.1.1 255.255.255.0\n no shutdown'); await wait(1000);
+      await shot('lab-halfway'); L.unlockedBeforeLast = Object.keys(engine.core.d.unlocks.siteUnlocks).length;
+      await fill('Explain the root bridge', 'The switches compare bridge IDs and the one with the lowest priority, then the lowest MAC address, becomes the root bridge.'); await wait(1800);
+      L.unlocked = Object.keys(engine.core.d.unlocks.siteUnlocks); L.history = engine.core.d.challengeHistory.map(h => `${h.count}:${h.auto}auto:${h.unverified}unverified`); L.runCleared = !challenges.view().run; await shot('lab-done');
+      practiceSupport = { supported: true, reason: 'Simulated for this check (no window manager here).' }; await js("document.getElementById('tab-practice').click()"); await wait(1200); await shot('practice-idle');
+      L.axePractice = await js(axeSrc + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id))'); await click('#prStart'); await wait(3600); L.counting = await js("document.getElementById('prState').textContent");
+      smokeWin = { process: 'slack', title: 'chat' }; await wait(2500); L.outside = await js("document.getElementById('prState').textContent"); smokeWin = { process: 'gns3', title: 'GNS3' }; await wait(2300); await shot('practice-running'); L.perTool = practice.view().session?.perTool.map(t => t.name);
+      await js("document.querySelector('#prTools input').focus()"); await wait(2500); L.focusKeptPractice = await js("document.activeElement.getAttribute('aria-label')"); await click('#prStop'); await wait(900); L.practiceRecorded = engine.core.d.practiceSessions.length;
+      L.practiceNeverUnlocks = Object.keys(engine.core.d.unlocks.siteUnlocks).length === L.unlocked.length; L.streakUnaffected = engine.core.d.sessions.filter(x => x.outcome === 'completed').length;
+    } catch (e: any) { L.error = String(e.message).slice(0, 400); }
+    (globalThis as any).__mock?.close(); fs.writeFileSync(path.join(dir, 'partial.json'), JSON.stringify(out, null, 1));
+  }
+  { // screen checks: opt in through the real UI, force one check now (real capture of the virtual screen + real OCR), verify indicators and that nothing image-like is left on disk
+    const V: any = (out.screen = {});
+    try {
+      engine.stop(); engine.startFocus(); if (!widget || widget.isDestroyed()) toggleWidget(); await js("document.getElementById('tab-focus').click()"); await wait(1500);
+      V.offByDefault = !screenChecks.view().session; V.chipHiddenBefore = await js("document.getElementById('scChip').hidden");
+      await js("(() => { const m = [...document.querySelectorAll('#scMat option')].find(o => o.textContent === 'guide.md'); document.getElementById('scMat').value = m ? m.value : ''; document.getElementById('scWords').value = 'switching vlan trunk'; document.getElementById('scInt').value = '5'; document.getElementById('scOn').click(); return true; })()"); await wait(1500);
+      V.enabled = screenChecks.view().session; V.scErr = await js("document.getElementById('scErr').textContent"); V.chipShown = !(await js("document.getElementById('scChip').hidden")); V.widgetShown = widget ? !(await widget.webContents.executeJavaScript("document.getElementById('wsc').hidden")) : null; V.trayTip = (tray as any)?.getToolTip?.() ?? null;
+      await shot('screen-on'); screenChecks.s.session!.nextAt = Date.now(); const t1 = Date.now(); while (Date.now() - t1 < 60_000 && !screenChecks.s.flags.length) await wait(500); await wait(1500);
+      V.flags = screenChecks.view().flags.map(f => ({ label: f.label, hits: f.hits, checked: f.checked })); V.nextInMin = Math.round((screenChecks.view().session?.nextInMs ?? 0) / 60000);
+      const ud = app.getPath('userData'), walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+      V.imageFilesOnDisk = walk(ud).filter(f => /\.(png|jpe?g|bmp|webp)$/i.test(f)).length; V.savedHasNoScreenText = !/Screen checks|Insights|Practice/.test(fs.readFileSync(path.join(ud, 'screen.json'), 'utf8'));
+      await js("document.getElementById('tab-focus').click()"); await wait(1500); await shot('screen-flag');
+      if (screenChecks.view().flags[0] && screenChecks.view().flags[0].label !== 'unreadable') { await js("[...document.querySelectorAll('#scFlags button')].find(b => b.textContent === 'Label is wrong').click()"); await wait(800); V.corrected = screenChecks.view().flags[0].effective; }
+      V.axeFocus = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id + ":" + v.nodes[0].target.join(" ")))');
+      engine.stop(); await wait(1800); V.endedWithSession = !screenChecks.view().session; V.chipHiddenAfter = await js("document.getElementById('scChip').hidden");
+      V.compat = await js("[...document.querySelectorAll('#compat li')].map(li => li.querySelector('strong').textContent + ' = ' + li.querySelector('.chip').textContent)"); V.compatChip = await js("(document.querySelector('#chips .linkchip') || {}).textContent || ''"); await shot('compat');
+    } catch (e: any) { V.error = String(e.message).slice(0, 400); }
+  }
+  { // synthetic history so the Insights screen and the accessibility audit see realistic content
+    const day = 86_400_000, base = Date.now(), S = engine.s;
+    for (let i = 0; i < 40; i++) { if (i === 5 || i === 22) continue; const mins = i === 11 ? 24 : 25 + (i % 4) * 10, end = base - i * day - 3600_000;
+      S.sessions.push({ id: `h${i}`, startedAt: end - mins * 60000, endedAt: end, plannedMs: mins * 60000, actualMs: mins * 60000, outcome: i === 9 ? 'stopped' : 'completed' }); if (i % 6 === 0) S.sessions.push({ id: `h${i}b`, startedAt: end - 5400_000, endedAt: end - 3600_000, plannedMs: 30 * 60000, actualMs: 30 * 60000, outcome: 'completed' }); }
+    for (let i = 0; i < 14; i++) S.interceptions.push({ at: base - i * day / 2, site: i % 3 ? 'youtube.com' : 'reddit.com' });
+    S.quizHistory.push({ at: base - 2 * day, mode: 'normal', site: 'youtube.com', correct: 18, total: 20, verdict: 'pass', unlock: 'site' }, { at: base - 1 * day, mode: 'normal', site: 'reddit.com', correct: 20, total: 20, verdict: 'perfect', unlock: 'all' }, { at: base - 3 * day, mode: 'normal', site: 'youtube.com', correct: 15, total: 20, verdict: 'cooldown', unlock: 'none' }, { at: base - 4 * day, mode: 'normal', site: 'youtube.com', correct: 16, total: 20, verdict: 'retry', unlock: 'none' });
+    engine.tick(); await wait(300);
+    await js("document.getElementById('tab-insights').click()"); await wait(1200); out.celebrationShown = await js("!document.getElementById('celebrate').hidden"); out.celebrationText = await js("document.getElementById('celT').textContent"); await shot('insights-celebration');
+    await js("document.getElementById('celOk').click()"); await wait(500); out.celebrationGone = await js("document.getElementById('celebrate').hidden"); out.unseenAfter = engine.snapshot().newAchievements.length; await wait(900); await shot('insights');
+    out.cal = await js("document.querySelectorAll('#calBody button.day').length"); out.activeDaysShown = await js("document.querySelectorAll('#calBody button.day.active').length");
+    await js("document.querySelector('#calBody button.day[tabindex=\"0\"]').focus()"); await js("document.getElementById('calBody').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))"); await wait(300);
+    out.arrowMovedFocus = await js("document.activeElement && document.activeElement.classList.contains('day') && document.activeElement.getAttribute('aria-label')");
+    await js("document.getElementById('mPrev').click()"); await wait(900); out.prevMonthTitle = await js("document.getElementById('mTitle').textContent"); out.prevMonthActive = await js("document.querySelectorAll('#calBody button.day.active').length");
+    await js("document.getElementById('mNext').click()"); await wait(900);
+    out.focusKept = {}; for (const [tab, sel, ms] of [['sites', '#siteList button', 2600], ['materials', '#matList button', 2600], ['insights', '#calBody button.day[tabindex=\"0\"]', 5600]] as const) {
+      await js(`document.getElementById('tab-${tab}').click()`); await wait(700); const label = await js(`(() => { const el = document.querySelector('${sel}'); if (!el) return 'MISSING'; el.focus(); return el.getAttribute('aria-label') || el.textContent; })()`);
+      await wait(ms); out.focusKept[tab] = (await js("document.activeElement && (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent)")) === label && label !== 'MISSING'; }
+    { // a second launch must hand over to this copy and exit, without a tray icon, windows or the browser-connection pipe
+      const { spawn } = await import('node:child_process'); const t0 = Date.now(); let shown = false; app.once('second-instance', () => { shown = true; });
+      const child = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, FOCUS_SMOKE_DIR: '' }, stdio: 'ignore' });
+      const code = await new Promise<number | null>(res => { const t = setTimeout(() => { child.kill(); res(null); }, 20000); child.on('exit', c => { clearTimeout(t); res(c); }); });
+      await wait(500); out.secondInstance = { exitCode: code, ms: Date.now() - t0, firstAskedToShow: shown, linkErrors: registrations.filter(r => r.status === 'error').length };
+    }
+    { // floating timer: compact pill <-> expanded panel; only the window changes, the timer keeps running
+      if (!widget || widget.isDestroyed()) toggleWidget(); await wait(1200); engine.stop(); engine.startFocus(); await wait(400);
+      const W: any = {}, before = engine.snapshot().remainingMs; W.expandedBounds = widget!.getBounds();
+      await widget!.webContents.executeJavaScript("document.getElementById('wcollapse').click()"); await wait(1200);
+      W.miniBounds = widget!.getBounds(); W.miniShown = await widget!.webContents.executeJavaScript("!document.getElementById('wmini').hidden && document.getElementById('wfull').hidden");
+      W.axeMini = await widget!.webContents.executeJavaScript(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ';axe.run(document,{resultTypes:["violations"]}).then(r=>r.violations.map(v=>v.id))');
+      await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-mini.png'), img.toPNG()));
+      await widget!.webContents.executeJavaScript("document.getElementById('wexpand').click()"); await wait(1200);
+      W.backBounds = widget!.getBounds(); W.stillRunning = engine.snapshot().timer.status === 'running' && engine.snapshot().remainingMs <= before && before - engine.snapshot().remainingMs < 6000;
+      await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-expanded.png'), img.toPNG()));
+      const jsT = (code: string) => Promise.race([widget!.webContents.executeJavaScript(code), new Promise(r => setTimeout(() => r("timeout"), 8000))]);
+      W.dial = await jsT("(() => { const f = document.querySelector('.wdialface'), b = document.getElementById('wfbar'), r = f && f.getBoundingClientRect(); return { w: r && Math.round(r.width), h: r && Math.round(r.height), shadow: f && getComputedStyle(f).boxShadow !== 'none', offset: b && +b.getAttribute('stroke-dashoffset'), time: document.getElementById('wtime').textContent }; })()");
+      W.axeExpanded = await jsT("axe.run(document,{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))"); // axe is already loaded in this page (compact check)
+      { // a break on every desktop timer surface: countdown and BREAK centred in the dial (same size as in Focus), the pill, the Today ring; break-ring colours; the logo
+        const ringOf = `(() => { const c = r => ({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: Math.round(r.width) }); const f = document.querySelector('.wdialface'), t = document.getElementById('wtime'), l = document.getElementById('wdlabel'), m = document.querySelector('.wmini .wring'), mt = document.getElementById('wmtime');
+          const box = e => e && e.getClientRects().length ? c(e.getBoundingClientRect()) : null; const tb = box(t), lb = box(l);
+          return { dial: box(f), time: t.textContent, group: tb && lb ? { y: Math.round(((tb.y - t.getBoundingClientRect().height / 2) + (lb.y + l.getBoundingClientRect().height / 2)) / 2), x: tb.x } : tb, label: l.hidden ? null : l.textContent, mini: box(m), miniTime: mt.textContent, miniLabel: document.getElementById('wmlabel').textContent,
+            stop: getComputedStyle(document.querySelector('#wfull .g1')).stopColor, offset: +document.getElementById('wfbar').getAttribute('stroke-dashoffset'), onbreak: document.getElementById('wfull').classList.contains('onbreak'),
+            logo: (() => { const i = document.querySelector('.wlogo'); return i && { src: i.getAttribute('src'), nw: i.naturalWidth, nh: i.naturalHeight, w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height }; })() }; })()`;
+        const B: any = { focus: await jsT(ringOf) }; engine.stop(); engine.s.activeBreak = C.startBreak(Date.now() - 54400, 5 * 60000); broadcast(); await wait(5600); // past any 5-second encouragement in the pill
+        B.expanded = await jsT(ringOf); await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-break-expanded.png'), img.toPNG()));
+        await widget!.webContents.executeJavaScript("document.getElementById('wcollapse').click()"); await wait(1200); B.mini = await jsT(ringOf);
+        await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-break-mini.png'), img.toPNG()));
+        await widget!.webContents.executeJavaScript("document.getElementById('wexpand').click()"); await wait(1200);
+        await js("document.getElementById('tab-today').click()"); await wait(500);
+        B.today = await js("(() => { const b = document.querySelector('.ringbox'), t = document.getElementById('time'); return { onbreak: b.classList.contains('onbreak'), time: t.firstChild.nodeValue, status: document.getElementById('status').textContent, stop: getComputedStyle(b.querySelector('.g1')).stopColor, label: t.getAttribute('aria-label') }; })()");
+        await shot('today-break'); engine.updateSettings({ breakRing: 'blend' }); broadcast(); await wait(700);
+        B.blend = { widget: await jsT("[...document.querySelectorAll('#wfull .g1, #wfull .g2, #wfull .g3')].map(x => getComputedStyle(x).stopColor)"), today: await js("[...document.querySelectorAll('.ringbox .g1, .ringbox .g2, .ringbox .g3')].map(x => getComputedStyle(x).stopColor)") };
+        await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-break-blend.png'), img.toPNG())); await shot('today-break-blend');
+        await js("document.getElementById('tab-settings').click()"); await wait(500); B.apRadio = await js("(() => { const r = document.querySelector('input[name=apBreakRing]:checked'); return r && r.value; })()");
+        await js("document.getElementById('appearanceCard').open = true; document.getElementById('appearanceCard').scrollIntoView()"); await wait(300); await shot('appearance-break-ring'); await js("document.getElementById('appearanceCard').open = false");
+        await js("document.querySelector('input[name=apBreakRing][value=accent]').click()"); await wait(700); B.savedAccent = engine.s.settings.breakRing;
+        engine.endBreak(); engine.startFocus(); broadcast(); await wait(700); B.after = await jsT(ringOf); out.breakRing = B; // focus again for the checks that follow
+      }
+      await jsT("setTimeout(() => document.getElementById('wclose').click(), 0); true"); await wait(800); /* clicked after the reply, so a closing window never leaves this waiting */ W.hiddenByX = !widget || widget.isDestroyed(); W.runningAfterX = engine.snapshot().focusActive;
+      engine.stop(); toggleWidget(); await wait(1200); out.widgetModes = W;
+    }
+    { // Settings: General first and open, the rest alphabetical and folded (one open at a time); Surface look and Soft Blush applied and saved
+      const S: any = {}, openIds = "[...document.querySelectorAll('#setList > details')].filter(d => d.open).map(d => d.querySelector('h2').textContent)", cssVar = (v: string) => `getComputedStyle(document.documentElement).getPropertyValue('${v}').trim().toUpperCase()`;
+     
+      S.order = await js("[...document.querySelectorAll('#view-settings > .card h2, #setList > details > summary h2')].map(h => h.textContent)");
+      S.openAtStart = await js(openIds); S.generalShown = await js("document.getElementById('login').checkVisibility()"); S.soundFolded = await js("!document.getElementById('sndVol').checkVisibility()");
+      await shot('settings-folded'); await js("document.querySelector('#soundCard > summary').click()"); await wait(250); S.afterSound = await js(openIds); S.soundShown = await js("document.getElementById('sndVol').checkVisibility()");
+      await js("document.querySelector('#appearanceCard > summary').click()"); await wait(250); S.afterAp = await js(openIds);
+      await js("document.querySelector('#appearanceCard > summary').click()"); await wait(250); S.afterClose = await js(openIds);
+      await js("document.querySelector('#appearanceCard > summary').click()"); await wait(250); const theme0 = engine.s.settings.theme;
+      S.labels = await js("[...document.querySelectorAll('input[name=apFinish], input[name=apPalette], input[name=apStyle]')].map(r => r.value + '=' + r.parentElement.childNodes[r.nextElementSibling && r.nextElementSibling.classList.contains('finprev') ? 2 : 1].nodeValue)");
+      S.softChecked = await js("document.querySelector('input[name=apFinish]:checked').value");
+      await js("document.querySelector('input[name=apFinish][value=glass]').click()"); await wait(800);
+      S.glass = { saved: engine.s.settings.finish, root: await js("document.documentElement.dataset.finish"), blur: await js("getComputedStyle(document.getElementById('appearanceCard')).backdropFilter"), side: await js("getComputedStyle(document.querySelector('.side')).backdropFilter") };
+      const hadWidget = !!widget && !widget.isDestroyed(); if (!hadWidget) toggleWidget(); await wait(1500); S.widget = widget ? await widget.webContents.executeJavaScript("({ finish: document.documentElement.dataset.finish, blur: getComputedStyle(document.querySelector('.widget')).backdropFilter, bg: getComputedStyle(document.querySelector('.widget')).backgroundImage })") : null;
+      if (widget) await widget.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-under-glass.png'), img.toPNG())); if (!hadWidget) { toggleWidget(); await wait(800); }
+      await js("document.getElementById('appearanceCard').scrollIntoView()"); await wait(300); await shot('settings-glass-light');
+      engine.updateSettings({ theme: 'dark' }); broadcast(); await wait(700); await shot('settings-glass-dark');
+      await js("document.querySelector('input[name=apFinish][value=glassBlend]').click()"); await wait(700); S.blendSaved = engine.s.settings.finish; await shot('settings-glass-blend-dark');
+      engine.updateSettings({ theme: 'light' }); broadcast(); await wait(700); await shot('settings-glass-blend-light');
+      S.blendTint = await js("getComputedStyle(document.getElementById('appearanceCard')).backgroundImage.split('linear-gradient').length - 1");
+      await js("document.getElementById('tab-today').click()"); await wait(600); await shot('today-glass-blend'); await js("document.getElementById('tab-settings').click()"); await wait(400);
+      await js("document.querySelector('input[name=apPalette][value=blush]').click()"); await wait(700);
+      S.blushCalm = { saved: engine.s.settings.palette, accent: await js(cssVar('--accent')), focus: await js(cssVar('--focus')) }; await shot('settings-blush-calm-glass-blend');
+      await js("document.querySelector('input[name=apStyle][value=bold]').click()"); await wait(700);
+      S.blushBold = { accent: await js(cssVar('--accent')), focus: await js(cssVar('--focus')), g3: await js(cssVar('--g3')) }; await shot('settings-blush-bold-glass-blend');
+      await js("document.querySelector('input[name=apFinish][value=soft]').click()"); await wait(700); await js("document.getElementById('tab-today').click()"); await wait(600); await shot('today-blush-bold-soft');
+      engine.updateSettings({ theme: 'dark' }); broadcast(); await wait(700); await shot('today-blush-bold-dark'); await js("document.getElementById('tab-settings').click()"); await wait(400);
+      await js("document.querySelector('input[name=apStyle][value=calm]').click()"); await wait(400); await js("document.querySelector('input[name=apPalette][value=default]').click()"); await wait(400);
+      S.softBack = { finish: engine.s.settings.finish, blur: await js("getComputedStyle(document.getElementById('appearanceCard')).backdropFilter") };
+      engine.updateSettings({ theme: theme0 }); broadcast(); await wait(500); await js("document.querySelector('#appearanceCard > summary').click()"); await wait(200); out.setLook = S;
+    }
+    out.axe = {}; out.axeWidget = widget ? await widget.webContents.executeJavaScript(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ';axe.run(document,{resultTypes:["violations"]}).then(r=>r.violations.map(v=>v.id))') : 'no widget'; const axeSrc = fs.readFileSync(process.env.FOCUS_AXE!, 'utf8'); await js(axeSrc);
+    for (const id of ['today', 'focus', 'sites', 'study', 'materials', 'quiz', 'challenges', 'practice', 'insights', 'settings']) { await js(`document.getElementById('tab-${id}').click()`); await wait(1300);
+      out.axe[id] = await js("axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0].target.join(' ') })))"); }
+  }
+  out.pageErrors = pageErrors;
+  // The run checks its own key results, so a broken screen fails loudly instead of only being recorded.
+  const must: [string, boolean][] = [
+    ['Settings: General first and open; the other sections alphabetical, folded at start, one open at a time', !!out.setLook && JSON.stringify(out.setLook.order) === JSON.stringify(['General', 'Appearance', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Sounds', '"Still there?" for auto-Pomodoro']) && out.setLook.openAtStart.length === 0 && out.setLook.generalShown && out.setLook.soundFolded && JSON.stringify(out.setLook.afterSound) === '["Sounds"]' && out.setLook.soundShown && JSON.stringify(out.setLook.afterAp) === '["Appearance"]' && out.setLook.afterClose.length === 0],
+    ['Appearance: Soft Neumorphic is kept as the current choice; labels are Soft Neumorphic, Skeuomorphic Glass, Citrus & Indigo, Soft Blush, Calm, Bold', !!out.setLook && out.setLook.softChecked === 'soft' && ['soft=Soft Neumorphic', 'glass=Skeuomorphic Glass', 'glassBlend=Glass, pink and blue', 'default=Citrus & Indigo', 'indigo=Indigo Blue', 'blush=Soft Blush', 'calm=Calm', 'bold=Bold'].every(l => out.setLook.labels.includes(l))],
+    ['Skeuomorphic Glass applies to the app and is saved; the floating timer keeps its solid look', !!out.setLook && out.setLook.glass.saved === 'glass' && out.setLook.glass.root === 'glass' && /blur/.test(out.setLook.glass.blur) && /blur/.test(out.setLook.glass.side) && !!out.setLook.widget && out.setLook.widget.finish === 'glass' && out.setLook.widget.blur === 'none' && out.setLook.blendSaved === 'glassBlend' && out.setLook.blendTint >= 2 && out.setLook.softBack.finish === 'soft' && out.setLook.softBack.blur === 'none'],
+    ['Soft Blush: pastel controls in Calm and Bold, Deep Pink only as Bold highlights', !!out.setLook && out.setLook.blushCalm.saved === 'blush' && out.setLook.blushCalm.accent === '#F7C2D1' && out.setLook.blushCalm.focus === '#B8457A' && out.setLook.blushBold.accent === '#F7C2D1' && out.setLook.blushBold.focus === '#F53DBE' && out.setLook.blushBold.g3 === '#F53DBE'],
+    ['the emergency bypass is in Settings (with its confirmation step), not on the Quiz tab', out.emInSettings === true && out.emInQuiz === false], ['the reminders card shows on, with Pause for today', out.remCard === 'Pause for today'], ['the bypass asks for explicit confirmation after the wait, naming the reason, and "Keep blocking" keeps it off', out.emGoEnabled === true && /every site for 15 minutes\?.*Need the bank site for a payment/.test(out.emConfirmText) && out.emConfirmFocused === 'emConfirmQ' && out.emStillOff === true && Array.isArray(out.axeConfirm2) && out.axeConfirm2.length === 0],
+    ['every reminder has its 3D artwork in the notification', out.reminderArt === C.REMINDER_MESSAGES.length], ['a set of 25 pauses after 20 right answers, offering the last 5 or a stop', out.cpSet === 25 && out.cp?.shown === true && out.cp.questionHidden === true && out.cp.head === '20 of 20 correct!' && /5 more questions complete this set of 25\. Get at least 22 of 25 right for the full 60-minute unlock/.test(out.cp.text) && out.cp.go === 'Answer the last 5' && out.cp.stop === 'Stop here: 30-minute grace unlock' && out.cp.focus === 'cpGo' && Array.isArray(out.axeCheckpoint) && out.axeCheckpoint.length === 0],
+    ['stopping there gives only the 30-minute grace unlock', out.cpResult?.verdict === 'grace' && out.cpResult.unlock === 'grace' && out.cpResult.total === 25 && out.cpResult.answered === 20 && /30-minute grace unlock/.test(out.cpResult.msg) && out.cpGraceMin >= 29 && out.cpGraceMin <= 30], ['a quiz question renders', !!out.activeText], ['quiz answer input renders', out.questionKind === 'short' ? out.shortInput === true && out.optionCount === 0 : out.optionCount === 3], ['a click answers and shows right or wrong', out.feedback === (out.clickedKind === 'mc' ? '✓ Correct' : '✗ Wrong') && out.feedbackHidesAnswer === true], ['the result stays briefly, then the next question comes', out.advancedTooEarly === false && out.advancedAfter === true], ['the answer review renders', out.reviewShown === 20],
+    ['a second launch exits at once and hands over to the running copy', !!out.secondInstance && out.secondInstance.exitCode === 0 && out.secondInstance.firstAskedToShow && out.secondInstance.linkErrors === 0],
+    ['the widget collapses to the compact pill (preset size) and back to its own size', !!out.widgetModes && out.widgetModes.miniShown && out.widgetModes.miniBounds.width === WIDGET_MINI.width && out.widgetModes.miniBounds.height === WIDGET_MINI.height && out.widgetModes.backBounds.width === out.widgetModes.expandedBounds.width && out.widgetModes.backBounds.height === out.widgetModes.expandedBounds.height],
+    ['switching widget modes does not pause or reset the timer', !!out.widgetModes && out.widgetModes.stillRunning], ['the widget X hides it while Focus keeps running', !!out.widgetModes && out.widgetModes.hiddenByX && out.widgetModes.runningAfterX],
+    ['the expanded widget shows the time inside a countdown ring with depth', !!out.widgetModes?.dial && out.widgetModes.dial.w >= 80 && out.widgetModes.dial.w === out.widgetModes.dial.h && out.widgetModes.dial.shadow && out.widgetModes.dial.offset >= 0 && /^(\d+:)?\d+:\d\d$/.test(out.widgetModes.dial.time)],
+    ['no accessibility violations in the expanded widget', Array.isArray(out.widgetModes?.axeExpanded) && out.widgetModes.axeExpanded.length === 0],
+    ['break: the floating dial keeps its Focus size and the countdown with BREAK sits centred in the ring', !!out.breakRing && out.breakRing.expanded.onbreak && out.breakRing.expanded.label === 'Break' && /^(4:0\d|3:\d\d)$/.test(out.breakRing.expanded.time) && out.breakRing.expanded.dial.w === out.breakRing.focus.dial.w && Math.abs(out.breakRing.expanded.group.y - out.breakRing.expanded.dial.y) <= 2 && Math.abs(out.breakRing.expanded.group.x - out.breakRing.expanded.dial.x) <= 1 && Math.abs(out.breakRing.expanded.offset - 314.16 * 0.2) < 3],
+    ['break: the compact pill shows BREAK and the break countdown, with its ring', !!out.breakRing && /^(4:0\d|3:\d\d)$/.test(out.breakRing.mini.miniTime) && out.breakRing.mini.miniLabel === 'BREAK' && out.breakRing.mini.mini.w === 38],
+    ['break: the Today ring shows the break countdown and label in the green accent; Focus colours come back after the break', !!out.breakRing && out.breakRing.today.onbreak && /^(4:0\d|3:\d\d)$/.test(out.breakRing.today.time) && out.breakRing.today.status === 'On a break' && out.breakRing.today.stop === 'rgb(30, 158, 122)' && out.breakRing.expanded.stop === 'rgb(30, 158, 122)' && !out.breakRing.after.onbreak && out.breakRing.after.stop === out.breakRing.focus.stop],
+    ['Appearance > Break ring: Green blend applies to every ring, is shown as chosen, and Green accent is saved back', !!out.breakRing && new Set(out.breakRing.blend.widget).size === 3 && JSON.stringify(out.breakRing.blend.widget) === JSON.stringify(out.breakRing.blend.today) && out.breakRing.apRadio === 'blend' && out.breakRing.savedAccent === 'accent'],
+    ['the floating timer shows the extension logo file at its square proportions', !!out.breakRing && out.breakRing.focus.logo && out.breakRing.focus.logo.src === 'extension-logo.png' && out.breakRing.focus.logo.nw === 128 && out.breakRing.focus.logo.nh === 128 && out.breakRing.focus.logo.w === out.breakRing.focus.logo.h],
+    ['quiz completion comes forward as a dialog over a blurred page, focused on Close', !!out.done && out.done.modal && out.done.role === 'dialog' && out.done.ariaModal === 'true' && out.done.backdrop && /blur/.test(out.done.blur) && out.done.fixed === 'fixed' && out.done.focus === 'resultClose' && out.done.title === 'Quiz complete'],
+    ['Esc closes the completion dialog and the result stays on the Quiz tab', !!out.doneClosed && !out.doneClosed.modal && out.doneClosed.visible && !out.doneClosed.backdrop && out.doneClosed.title === 'Last quiz'],
+    ['no accessibility violations in the completion dialog', Array.isArray(out.axeDone) && out.axeDone.length === 0],
+    ['25 / 45 / Custom under the timer set the focus length, Custom is checked against 25-180, and the Focus tab field follows', !!out.dur && out.dur.d45 === 45 && out.dur.customShown === 'durMin' && /25-180|25 to 180/.test(out.dur.badErr) && out.dur.afterBad === 45 && out.dur.d60 === 60 && out.dur.field === '60' && out.dur.back === 25],
+    ['the Auto-Pomodoro control under the timer is a switch', !!out.dur && out.dur.sw.role === 'switch' && out.dur.sw.look === 'none' && out.dur.sw.w >= 40 && out.dur.sw.inToday],
+    ['no accessibility violations in the focus-length controls', Array.isArray(out.dur?.axeDur) && out.dur.axeDur.length === 0],
+    ['Bold shows no check on "unlocked" and "Completed" chips, and keeps it elsewhere', !!out.dur && out.dur.bold.nocheck === 'none' && out.dur.bold.plain !== 'none'],
+    ['sounds: a hidden sound window, the Sounds and "Still there?" cards in Settings, and the auto-Pomodoro switch under the timer', out.soundUi === true],
+    ['no accessibility violations in the compact widget', !!out.widgetModes && Array.isArray(out.widgetModes.axeMini) && out.widgetModes.axeMini.length === 0],
+    ['no script errors or policy violations in any window', pageErrors.length === 0], ['no accessibility violations in the prompt windows', Array.isArray(out.axePrompt) && out.axePrompt.length === 0 && Array.isArray(out.axeConfirm) && out.axeConfirm.length === 0], ['no accessibility violations', Object.values(out.axe ?? {}).every((v: any) => v.length === 0) && (out.axeWidget ?? []).length === 0],
+    ['the "Still there?" countdown ticks', Number(out.promptTextLater) < Number(out.promptText)], ['an unanswered prompt stops the session', out.stoppedWhenUnanswered === true],
+    ['a scheduled session waits for confirmation', out.confirmShown === true && out.startedBeforeConfirm === false && out.startedAfterConfirm === true],
+    ['generated questions can be activated', out.bankGrew === 20], ['challenges unlock only the requested site', JSON.stringify(out.lab?.unlocked) === '["youtube.com"]'],
+    ['screen checks leave no image on disk', out.screen?.imageFilesOnDisk === 0], ['screen checks end with their session', out.screen?.endedWithSession === true], ['keyboard focus survives refreshes', Object.values(out.focusKept ?? {}).every(Boolean)],
+  ];
+  out.failedChecks = must.filter(([, ok]) => !ok).map(([n]) => n);
+  fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(out, null, 1)); quitting = true; if (out.failedChecks.length) app.exit(1); else app.quit();
+});
+app.on('second-instance', showMain);
+app.on('before-quit', () => { stopActiveWindowWatcher(); quitting = true; ocr.close().catch(() => {}); });
+app.on('window-all-closed', () => { /* stay alive in the tray */ });

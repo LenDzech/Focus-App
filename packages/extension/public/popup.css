@@ -1,0 +1,19 @@
+/* Toolbar popup and pop-out window (tokens and components come from styles.css). */
+html, body { height: auto; overflow: auto; }
+body.popup { width: 340px; min-height: 420px; background: var(--surface); }
+.pwrap { padding: var(--s5) var(--s4) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.phead { display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.pbrand { display: inline-flex; align-items: center; gap: var(--s2); margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+.phead .chips { margin: 0; justify-content: center; }
+.popup .ringbox { width: 176px; margin: 0 auto var(--s1); } .popup .time { inset: 20px; font-size: 32px; } .popup .time small { margin-top: var(--s1); font-size: 12px; }
+.popup .callout { padding: var(--s3) var(--s4); border-radius: var(--r-inner); text-align: center; } .popup .callout p { margin: 0 0 var(--s2); font-size: 13.5px; font-weight: 600; } .popup .callout .btns { justify-content: center; }
+.popup p { margin: 0; text-align: center; } .ptoday { font-size: 13px; }
+/* pop-out window: a card on the canvas; side by side when the window is wide enough */
+body.popup.out { width: auto; min-height: 100vh; background: radial-gradient(800px 400px at 0% 0%, var(--glow-a), transparent 60%), radial-gradient(700px 400px at 100% 0%, var(--glow-b), transparent 55%), var(--canvas); }
+body.popup.out .pwrap { max-width: 380px; margin: var(--s4) auto; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-card); box-shadow: var(--raise); }
+@media (min-width: 620px) { body.popup.out .pwrap { max-width: 600px; display: grid; grid-template-columns: 220px minmax(0, 1fr); column-gap: var(--s5); align-items: center; }
+  body.popup.out .phead, body.popup.out .ringbox { grid-column: 1; } body.popup.out .pwrap > :not(.phead):not(.ringbox) { grid-column: 2; } body.popup.out .phead { grid-row: 1; } body.popup.out .ringbox { grid-row: 2 / span 5; } }
+/* "Show timer": brings back the in-page countdown that was hidden with its X */
+.popup #showRow { flex-direction: column; align-items: center; gap: var(--s1); } .popup #showRow .muted { font-size: 12.5px; }
+/* auto-Pomodoro switch */
+.popup .prow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-weight: 600; margin-top: var(--s2); } .popup .pnote { margin: 0; font-size: 12.5px; }

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# local check output
+packages/extension/scripts/out.json
+pip-check/

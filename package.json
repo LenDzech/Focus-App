@@ -1,0 +1,15 @@
+{
+ "name": "focus-app",
+ "description": "Local-first focus timer, website gate and study quiz for Windows and Ubuntu, with a Chrome/Brave/Edge extension.",
+ "private": true,
+ "license": "MIT",
+ "workspaces": [
+  "packages/*"
+ ],
+ "scripts": {
+  "test": "npm test -w @focus/core && npm test -w @focus/desktop && npm test -w @focus/extension",
+  "typecheck": "npm run typecheck -w @focus/core && npm run typecheck -w @focus/desktop && npm run typecheck -w @focus/extension",
+  "build": "npm run build -w @focus/desktop && npm run build -w @focus/extension",
+  "package": "npm run pack -w @focus/extension && npm run package -w @focus/desktop"
+ }
+}

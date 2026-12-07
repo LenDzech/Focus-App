@@ -1,0 +1,3 @@
+Subnet masks divide an address into network and host portions.
+
+A default gateway is the router address that hosts use for off-subnet traffic.

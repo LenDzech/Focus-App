@@ -1,0 +1,76 @@
+<title>Focus App Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a study tool, calm and clear
+   IDEA the app's own grey canvas with white rounded cards; the screens themselves are the picture
+   PICTURE large live screenshots of the desktop app and the extension, each one a door into the working page
+   COLOUR warm grey canvas, white cards, deep ink, the app's orange/yellow/indigo/teal accents
+   TYPE Plus Jakarta Sans, as in the app
+   LAYOUT title and one line on top; desktop shot wide left, popup and block page stacked right; then "try this" beside "simulated here" */
+:root{color-scheme:light dark;--bg:light-dark(#F4F5F8,#181A20);--card:light-dark(#fff,#20232B);--ink:light-dark(#1D1F24,#F3F4F7);--muted:light-dark(#5F6472,#A9AFBD);--ring:light-dark(#6366F1,#8B8DF8);--line:light-dark(#ECEEF2,#2E333F);--pill:light-dark(#EEF0F4,#2F3440)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,"Segoe UI",Ubuntu,sans-serif;margin:0;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 32px;margin-bottom:24px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;display:flex;align-items:center;gap:14px}
+h1 svg{flex:none}
+.lead{margin:8px 0 0;color:var(--muted);max-width:62ch}
+.go{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--bg);box-shadow:0 6px 14px rgba(34,36,42,.22);font-weight:700;text-decoration:none;white-space:nowrap}
+.go:focus-visible,.shot:focus-visible,.links a:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+.stage{display:grid;gap:16px}
+.side{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.shot{display:block;background:var(--card);border-radius:24px;padding:10px;color:inherit;text-decoration:none;box-shadow:0 4px 20px rgba(29,31,36,.05);transition:transform .15s}
+.shot:hover{transform:translateY(-2px)}
+.shot img{display:block;width:100%;height:auto;border-radius:12px;background:var(--pill)}
+.shot .cap{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:10px 6px 2px}
+.shot b{font-size:16px}.shot span{color:var(--muted);font-size:14px}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.card{background:var(--card);border-radius:24px;padding:22px 24px;box-shadow:0 4px 20px rgba(29,31,36,.05)}
+.card h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
+ol{margin:0;padding-left:22px}ol li{margin:0 0 8px}ol li::marker{color:#F27935;font-weight:800}
+ul{margin:0;padding-left:20px;color:var(--muted)}ul li{margin:0 0 6px}
+.note{color:var(--muted);font-size:14px;margin:12px 0 0}
+kbd{font:inherit;font-weight:700;background:var(--pill);border:1px solid var(--line);border-radius:6px;padding:0 6px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:520px){.side{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.shot{transition:none}.shot:hover{transform:none}}
+</style>
+<div class="wrap">
+ <header>
+  <div><h1><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="none" stroke="var(--line)" stroke-width="6"/><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B8DF8"/><stop offset=".55" stop-color="#F6DF4B"/><stop offset="1" stop-color="#F27935"/></linearGradient></defs><path d="M22 5a17 17 0 1 1-16.2 11.8" fill="none" stroke="url(#lg)" stroke-width="6" stroke-linecap="round"/></svg>Focus preview</h1>
+   <p class="lead">The real screens, running in your browser with sample data: a networking student two weeks in, with OSPF notes, 30 quiz questions and a 6-day streak. Nothing you do here leaves this browser.</p></div>
+  <a class="go" href="app/main.html">Open the desktop app</a>
+ </header>
+ <div class="stage">
+  <a class="shot" href="app/main.html"><img src="shots/desktop.png" width="1280" height="820" alt="Desktop app, Insights tab: a 6-day streak, 21 completed sessions in November and a calendar of active days"><div class="cap"><b>Desktop app</b><span>Today, Focus, Sites, Study, Materials, Quiz, Challenges, Practice, Insights</span></div></a>
+  <div class="side">
+   <a class="shot" href="ext/popup.html"><img src="shots/popup.png" width="640" height="480" alt="Extension popup with the focus ring timer and Start Focus button"><div class="cap"><b>Extension popup</b><span>Timer in the toolbar</span></div></a>
+   <a class="shot" href="ext/blocked.html?site=youtube.com&amp;url=https%3A%2F%2Fyoutube.com%2F"><img src="shots/blocked.png" width="640" height="480" alt="Block page for youtube.com with quiz, challenges and emergency bypass options"><div class="cap"><b>Block page</b><span>What a blocked site shows</span></div></a>
+   <a class="shot" href="app/widget.html"><img src="shots/widget.png" width="640" height="480" alt="Floating widget showing the 25:00 timer and a Start button"><div class="cap"><b>Floating widget</b><span>Stays on top while you work</span></div></a>
+  </div>
+ </div>
+ <nav class="links" aria-label="All preview pages"><a href="app/main.html">Desktop app</a><a href="app/widget.html">Floating widget</a><a href="ext/popup.html">Extension popup</a><a href="ext/app.html">Extension page</a><a href="ext/blocked.html?site=youtube.com&amp;url=https%3A%2F%2Fyoutube.com%2F">Block page</a></nav>
+ <div class="cols">
+  <section class="card"><h2>Things to try</h2><ol>
+   <li><b>Take a quiz.</b> Quiz tab, pick a blocked site, Start. 20 questions, 30 seconds each; 85% unlocks the site.</li>
+   <li><b>Unlock with challenges.</b> Challenges tab. The coding one really runs your JavaScript against hidden tests.</li>
+   <li><b>Run a practice session.</b> Practice tab, Start. Then open the <kbd>Preview</kbd> button and switch the window in front between VS Code and YouTube to see time count or pause.</li>
+   <li><b>Turn on screen checks.</b> Focus tab. They read the simulated window's text and flag it as related or possibly unrelated; you can correct each flag.</li>
+   <li><b>Hit a blocked site.</b> In the extension pages, open <kbd>Preview</kbd> and visit youtube.com or m.youtube.com.</li>
+   <li><b>Try the floating timer.</b> Floating timer page: collapse it to the compact pill and expand it again while a session runs.</li>
+   <li><b>Change the look.</b> Settings tab › Appearance: Calm or Bold, Default or Indigo Blue, Light, Dark or System.</li>
+   <li><b>Add study material.</b> Materials tab: type a topic, or choose a .txt or .md file.</li>
+  </ol></section>
+  <section class="card"><h2>Simulated in this preview</h2><ul>
+   <li>Sites are not blocked in your real browser; the block page opens when you "visit" from the Preview panel.</li>
+   <li>The window in front and your screen text are picked in the Preview panel.</li>
+   <li>PDF, Word and image reading (OCR), AI services and Python need the installed app.</li>
+   <li>The tray, autostart, notifications and the always-on-top widget are desktop features.</li>
+   <li>The extension pages act as if the desktop app is closed, so you see it working on its own.</li>
+  </ul><p class="note">Use <kbd>Preview</kbd> &rsaquo; Reset sample data to start over. Desktop and extension keep separate sample data, as two installs would before connecting.</p></section>
+ </div>
+</div>
