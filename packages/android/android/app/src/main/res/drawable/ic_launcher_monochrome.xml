@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed (monochrome) icon for Android 13+: the same ring and dot in one colour, which the system tints. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,28.8 A25.2,25.2 0 1,1 28.8,54" android:strokeColor="#FF000000" android:strokeWidth="11.9" android:fillColor="#00000000" />
+    <path android:pathData="M54,48.05 A5.95,5.95 0 1,1 54,59.95 A5.95,5.95 0 1,1 54,48.05 Z" android:fillColor="#FF000000" />
+</vector>

@@ -1,0 +1,60 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "io.github.lendzech.focus"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "io.github.lendzech.focus"
+        minSdkVersion rootProject.ext.minSdkVersion
+        // Each GitHub build sets a higher number, so a new APK installs over the old one and keeps your data.
+        versionCode((System.getenv('FOCUS_VERSION_CODE') ?: '1') as Integer)
+        versionName(System.getenv('FOCUS_VERSION_NAME') ?: '0.1.0-dev')
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Release builds are signed with your own key, always the same one, so updates install over the top. The key never lives in the
+    // repository: the GitHub build writes it from the repository's secrets to a temporary file and passes its path here.
+    def keystorePath = System.getenv('FOCUS_KEYSTORE_FILE')
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('FOCUS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('FOCUS_KEY_ALIAS') ?: 'focus'
+                keyPassword System.getenv('FOCUS_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false // Capacitor finds plugins by reflection; shrinking would need keep rules for little gain here
+            signingConfig keystorePath ? signingConfigs.release : null
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+// No Google services (Firebase) plugin: Focus keeps your data on your devices and sends nothing to cloud services.

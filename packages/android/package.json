@@ -1,0 +1,25 @@
+{
+ "name": "@focus/android",
+ "version": "0.1.0",
+ "private": true,
+ "description": "Focus for Android: the extension's screens and logic in a Capacitor app, with native parts for storage, notifications and (later) blocking.",
+ "scripts": {
+  "build": "node build.mjs",
+  "sync": "node build.mjs && npx cap sync android",
+  "test": "vitest run",
+  "typecheck": "tsc --noEmit"
+ },
+ "dependencies": {
+  "@capacitor/android": "9.1.0",
+  "@capacitor/app": "9.0.2",
+  "@capacitor/core": "9.1.0",
+  "@capacitor/preferences": "9.0.2",
+  "@focus/core": "*"
+ },
+ "devDependencies": {
+  "@capacitor/cli": "9.1.0",
+  "esbuild": "^0.24.0",
+  "typescript": "^5.6.0",
+  "vitest": "^2.1.0"
+ }
+}

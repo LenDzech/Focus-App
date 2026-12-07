@@ -1,0 +1,31 @@
+/* Phone layout for Focus on Android: a bottom section bar, full-width content, and touch-sized targets.
+   Colours, styles and looks all come from styles.css, so every Appearance choice applies here too. */
+:root.android { -webkit-tap-highlight-color: transparent; }
+.android .navlink { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 52px; min-height: 52px; padding: 6px 4px;
+  border-radius: var(--r-ctl); color: var(--ink2); text-decoration: none; font: 600 11px/1.1 var(--font); flex: 1 1 0; border: 1px solid transparent; }
+.android .navlink[aria-current="page"] { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); box-shadow: var(--accent-shadow); }
+.android .navlink:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+/* the main page: the side bar becomes a bottom bar */
+.android .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.android .side { order: 2; flex-direction: row; align-items: stretch; gap: 2px; padding: 6px 6px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid var(--edge); }
+.android .side .brand, .android .side .sp, .android .side .sidebtn { display: none; }
+.android .tabs { flex-direction: row; flex: 6 1 0; gap: 2px; }
+.android .tabs button { flex-direction: column; justify-content: center; gap: 2px; min-width: 52px; min-height: 52px; padding: 6px 4px; flex: 1 1 0; font-size: 11px; }
+.android .tabs .lbl { display: block !important; font-size: 11px; } .android .tabs .count { display: none !important; }
+.android .tabs button[aria-selected="true"]::after { display: none; }
+.android main { padding: var(--s4) var(--s3) var(--s5); }
+.android .top h1 { font-size: 21px; }
+.android .card { padding: var(--s4); } .android details.setsec > summary.card-head { margin: calc(-1 * var(--s4)); padding: var(--s4); }
+.android .btn { min-height: 44px; } .android .btn.sm { min-height: 38px; }
+.android input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), .android select, .android textarea { min-height: 44px; font-size: 16px; } /* 16px keeps the WebView from zooming into fields */
+/* the Today page (the extension popup's timer, full screen) */
+.android body.popup.out { min-height: 100vh; padding-bottom: 84px; }
+.android body.popup.out .pwrap { margin: var(--s3) var(--s3) var(--s4); max-width: none; }
+.android .pnav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 2px; padding: 6px; background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-top: 1px solid var(--edge); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); z-index: 30; }
+.android #open, .android #showRow { display: none !important; } /* the page bar replaces "Open Focus"; there is no in-page countdown on the phone */
+@media (min-width: 620px) { .android body.popup.out .pwrap { max-width: 640px; margin-inline: auto; } }
+.android .phonenote { margin: 0; padding: var(--s3) var(--s4); border-radius: var(--r-inner); background: var(--info-bg); color: var(--info-fg); font-size: 13.5px; font-weight: 600; }
+.android fieldset.seg label { overflow-wrap: normal; word-break: normal; } /* never split a word across lines */
+@media (max-width: 520px) { .android fieldset.fin .opts2 { flex-direction: column; } .android fieldset.fin label { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; column-gap: var(--s3); }
+  .android fieldset.fin label small { flex-basis: 100%; padding-left: 58px; margin-top: -4px; } .android fieldset.fin .finprev { margin-bottom: 0; } }

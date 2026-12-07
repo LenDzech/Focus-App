@@ -10,3 +10,4 @@ Thumbs.db
 # local check output
 packages/extension/scripts/out.json
 pip-check/
+packages/android/www/

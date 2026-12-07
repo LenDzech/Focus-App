@@ -1,0 +1,93 @@
+# Builds the Android app (packages/android) on GitHub's machines: tests, web layer, then a signed release APK.
+# The APK is published to the `apk` branch (one commit, replaced each build), so it can be fetched with git as well as from the
+# build's Artifacts. Signing uses the repository secrets ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD, so every build has
+# the same signature and installs over the previous one. Without them it still compiles the app (a check), then stops.
+name: android
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/android/**'
+      - 'packages/extension/**'
+      - 'packages/desktop/renderer/**'
+      - 'packages/core/**'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: write # to publish the APK to the apk branch
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Test the phone layer and the shared logic
+        run: |
+          npm test -w @focus/core
+          npm test -w @focus/extension
+          npm test -w @focus/android
+          npm run typecheck -w @focus/android
+      - name: Build the web layer and copy it into the Android project
+        working-directory: packages/android
+        run: |
+          node build.mjs
+          npx cap sync android
+      - name: Write the signing key (from the repository secrets)
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "present=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/focus-release.p12"
+          echo "present=true" >> "$GITHUB_OUTPUT"
+      - name: Build the APK
+        working-directory: packages/android/android
+        env:
+          FOCUS_KEYSTORE_FILE: ${{ steps.key.outputs.present == 'true' && format('{0}/focus-release.p12', runner.temp) || '' }}
+          FOCUS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FOCUS_VERSION_CODE: ${{ github.run_number }}
+          FOCUS_VERSION_NAME: 0.1.${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          ls -la app/build/outputs/apk/release/
+      - name: Stop here without the signing key (the build above only checked that the app compiles)
+        if: steps.key.outputs.present != 'true'
+        run: |
+          echo "::error::The repository secrets ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD are missing, so no installable APK was made. Add them under Settings > Secrets and variables > Actions; every build is then signed with the same key and installs over the previous one."
+          exit 1
+      - name: Check the signature and name the APK
+        working-directory: packages/android/android
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -i "SHA-256"
+          cp "$APK" "$RUNNER_TEMP/Focus-0.1.${{ github.run_number }}.apk"
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/focus-release.p12"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focus-android
+          path: ${{ runner.temp }}/Focus-*.apk
+          if-no-files-found: error
+      - name: Publish the APK to the apk branch
+        run: |
+          cd "$RUNNER_TEMP" && rm -rf apkpub && mkdir apkpub && cd apkpub
+          git init -q -b apk
+          cp "$RUNNER_TEMP"/Focus-*.apk .
+          printf 'Focus for Android, build %s\nSource commit: %s\nBuilt: %s\n' "${{ github.run_number }}" "${{ github.sha }}" "$(date -u +%Y-%m-%dT%H:%MZ)" > BUILD.txt
+          git add . && git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "APK build ${{ github.run_number }} from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk
