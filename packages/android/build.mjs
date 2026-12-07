@@ -13,12 +13,21 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const copied = ['styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
-for (const f of ['nav.js', 'android.css']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
+for (const f of ['nav.js', 'android.css', 'pair.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
 await build({ entryPoints: [path.join(here, 'src', 'backend.ts')], bundle: true, format: 'iife', target: 'chrome120', outfile: path.join(out, 'backend.js'), logLevel: 'warning' });
 
 /** Replaces each `from` exactly as often as `n` says (default: at least once; null: any number), so a change upstream fails the build instead of slipping through. */
 const swap = (text, file, pairs) => { for (const [from, to, n] of pairs) { const c = text.split(from).length - 1; if (n === null ? false : n === undefined ? c < 1 : c !== n) throw new Error(`${file}: expected ${n ?? '1+'} of ${JSON.stringify(from)}, found ${c}`); text = text.split(from).join(to); } return text; };
-// Wording: this is a phone, and desktop sync will come through Wi-Fi pairing.
+// Settings > Desktop app sync: pairing (web/pair.js drives it)
+const PAIR_UI = `<div id="pairUi">
+ <div id="pairNone"><div class="form"><button class="btn primary" id="pairScan" type="button">Scan the QR code</button><button class="btn" id="pairTypeOpen" type="button">Type a code instead</button></div>
+  <div id="pairType" hidden><label class="col">Pairing code (20 letters and numbers)<input id="pairCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" /></label><div class="form"><button class="btn primary" id="pairTypeGo" type="button">Pair</button></div></div>
+  <p class="muted">On your computer: Focus > Settings > Phone sync > Pair a phone.</p></div>
+ <div id="pairDone" hidden><p>Paired with <strong id="pairName"></strong>.</p><div class="form"><button class="btn" id="pairForget" type="button">Stop syncing with this computer</button></div></div>
+ <p id="pairMsg" class="muted" role="status" aria-live="polite"></p>
+ <div class="scansheet" id="scanSheet" hidden role="dialog" aria-modal="true" aria-labelledby="scanHint"><video id="scanVideo" playsinline muted></video><div class="scanframe" aria-hidden="true"></div><p id="scanHint"></p><button class="btn" id="scanCancel" type="button">Cancel</button></div>
+</div>`;
+// Wording: this is a phone.
 const PHONE = [['this browser', 'this phone', null], ['This browser', 'This phone', null]];
 const page = (src, dest, extra) => {
   let t = fs.readFileSync(path.join(D, src), 'utf8');
@@ -28,7 +37,7 @@ const page = (src, dest, extra) => {
     ['<script src="common.js"></script>', '<script src="backend.js"></script><script src="common.js"></script>', 1],
     ...extra]);
   t = t.replace(/<script src="pip\.js"><\/script>/g, ''); // no in-page countdown on the phone
-  t = t.replace('</body>', '<script src="nav.js"></script></body>');
+  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script>' : '') + '<script src="nav.js"></script></body>');
   fs.writeFileSync(path.join(out, dest), t);
 };
 page('popup.html', 'index.html', [['<body class="popup">', '<body class="popup out">', 1], ['<title>Focus timer</title>', '<title>Today · Focus</title>', 1], ['Focus timer</h1>', 'Today</h1>', 1]]);
@@ -36,7 +45,7 @@ page('app.html', 'app.html', [
   ['<span>Browser extension</span>', '<span>Android</span>', 1],
   ['<h2>Desktop app</h2>', '<h2>Desktop app sync</h2>', 1],
   ['This extension works on its own. If you also run the Focus desktop app, the two share your sites, questions, unlocks and cooldown automatically. A cooldown or unlock earned in one place applies in the other.',
-   'This phone works on its own for now. Pairing with the Focus desktop app over your Wi-Fi comes in the next version; after that, the two share your sites, questions, unlocks and cooldown, and a cooldown or unlock earned in one place applies in the other.', 1],
+   'This phone works on its own. Paired with the Focus desktop app on your Wi-Fi, the two share your sites, questions, unlocks, cooldowns and timer settings whenever both are open on the same network, encrypted between them. Nothing goes through the internet.</p>' + PAIR_UI + '<p hidden>', 1],
   ['<section id="view-sites" role="tabpanel"', '<section id="view-sites" role="tabpanel" data-phone-note="1"', 1],
   ...PHONE]);
 // a note on the Sites tab until phone blocking exists

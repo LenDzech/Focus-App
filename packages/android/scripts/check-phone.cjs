@@ -22,6 +22,10 @@ app.whenReady().then(async () => {
     await js("document.getElementById('tab-settings').click()"); await w8(500); await shot('phone-settings');
     await js("document.querySelector('#appearanceCard > summary').click(); ['apFinish=glassBlend', 'apPalette=blush'].forEach(x => { const [n, v] = x.split('='); document.querySelector('input[name=' + n + '][value=' + v + ']').click(); }); true"); await w8(800);
     await shot('phone-settings-glass-blush');
+    await js("document.querySelectorAll('#setList > details').forEach(d => { d.open = /Desktop app sync/.test(d.querySelector('h2').textContent); }); document.getElementById('pairTypeOpen').click(); true"); await w8(300);
+    await js("document.getElementById('pairCode').value = 'abc'; document.getElementById('pairTypeGo').click(); true"); await w8(500);
+    out.pairUi = await js("({ scan: !!document.getElementById('pairScan').checkVisibility(), typed: document.getElementById('pairType').checkVisibility(), msg: document.getElementById('pairMsg').textContent, cls: document.getElementById('pairMsg').className, paired: document.getElementById('pairDone').hidden === false })");
+    await shot('phone-desktop-sync');
     await js("document.getElementById('tab-sites').click()"); await w8(400); out.note = await js("document.querySelector('.phonenote') && document.querySelector('.phonenote').checkVisibility()"); await shot('phone-sites');
     await js("document.querySelector('.side .navlink').click()"); await w8(1800); await js('window.__ready'); await w8(1300);
     out.back = await js("location.pathname.endsWith('index.html') && document.getElementById('status').textContent");

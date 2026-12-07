@@ -10,7 +10,7 @@ export interface AppState extends C.GateData { version: 1; settings: Settings; r
 export const defaultState = (): AppState => ({ version: 1, ...C.emptyGateData(), settings: { startAtLogin: true, theme: 'system', style: 'calm', palette: 'default', breakRing: 'accent', finish: 'soft', widgetBounds: null, widgetMode: 'expanded', widgetMiniPos: null, remindersOn: true, remindersPausedDay: null, autoIdleOn: true, autoIdleMin: 90, materialRemindersOn: true }, reminders: C.emptyReminderState(), batchReminders: C.emptyBatchReminderState() });
 
 export type Snapshot = ReturnType<C.FocusCore['view']> & {
-  now: number; sites: C.SiteRule[]; extensions: string[]; interceptionsToday: number; settings: Settings & C.QuizSettings & C.FocusSettings; bankRev: number; quiz: C.QuizView;
+  now: number; sites: C.SiteRule[]; extensions: string[]; phoneSync: unknown; interceptionsToday: number; settings: Settings & C.QuizSettings & C.FocusSettings; bankRev: number; quiz: C.QuizView;
   idlePrompt: { remainingMs: number } | null; idleSupported: boolean; reminders: { on: boolean; pausedToday: boolean; focusedTodayMs: number };
 };
 
@@ -105,6 +105,9 @@ export class Engine {
   startQuiz(site: string) { this.core.startQuiz(site); } answerQuiz(r: string | number, i: number) { this.core.answerQuiz(r, i); } getReview() { return this.core.getReview(); }
   requestEmergency(r: string) { this.core.requestEmergency(r); } cancelEmergency() { this.core.cancelEmergency(); } activateEmergency(ms: number, confirmed = false) { this.core.activateEmergency(ms, confirmed); }
   setExtensions(list: string[]) { this.extensions = list; this.notify(); }
+  /** Settings > Phone sync: paired phones, a pairing in progress, and whether the desktop is listening (set by phoneLink.ts). */
+  phoneSync: unknown = null;
+  setPhoneSync(v: unknown) { this.phoneSync = v; this.notify(); }
   /** Lets other services (practice sessions) ask connected views to refresh. */
   ping() { this.notify(); }
   syncState() { return C.trimSync(this.core.toSync()); }
@@ -117,7 +120,7 @@ export class Engine {
   }
   snapshot(): Snapshot {
     const now = this.now(), s = this.s, p = this.idle.prompt;
-    return { ...this.focus.view(), now, sites: s.sites, extensions: this.extensions, interceptionsToday: this.core.interceptionsToday(),
+    return { ...this.focus.view(), now, sites: s.sites, extensions: this.extensions, phoneSync: this.phoneSync, interceptionsToday: this.core.interceptionsToday(),
       settings: { ...s.settings, ...s.quizSettings, siteUnlockMs: C.siteUnlockMsOf(s.quizSettings), ...s.focusSettings }, bankRev: this.core.bankRev, quiz: this.core.quizView(),
       idlePrompt: p ? { remainingMs: Math.max(0, p.deadline - now) } : null, idleSupported: this.idleSupported,
       reminders: { on: s.settings.remindersOn, pausedToday: s.settings.remindersPausedDay === this.today(), focusedTodayMs: this.focusedTodayMs() } };

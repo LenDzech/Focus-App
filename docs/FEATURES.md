@@ -153,3 +153,15 @@ Settings sections: General stays at the top and always open; the others follow i
 Changes apply at once. The desktop app saves them with its settings and every Focus window (main, floating timer, "Still there?", scheduled-session prompt) follows them. The extension saves its own choice in the browser, and its popup, pop-out and block page follow it. The two are not synced with each other.
 
 The shared look lives in `packages/desktop/renderer/styles.css` (tokens on a 4px spacing scale, soft depth with visible edges, at most two cards per row) and `appearance.js` (applies the choice on first paint).
+
+## Focus for Android and phone sync
+
+The Android app (packages/android) is the browser extension's screens and logic in a Capacitor app: a Today page with the timer, and Sites, Study, Quiz, Insights and Settings, with a bottom bar. Data lives in the app's own storage and is excluded from cloud backup and device transfer. Builds run on GitHub (`.github/workflows/android.yml`), signed with the owner's key from repository secrets, and are published to the `apk` branch.
+
+**Pairing.** Desktop Settings > Phone sync > Pair a phone shows a QR code and a 20-character code (about 100 bits) that works once for 10 minutes. On the phone, Settings > Desktop app sync: Scan the QR code (camera, asked only when scanning) or Type a code. The desktop then gives the phone its own random 256-bit key; the code is spent.
+
+**Syncing.** Whenever both apps are open on the same network, the phone connects by itself (last known address first, then a broadcast that only the paired desktop answers) and syncs both ways exactly like the browser extension does: sites, questions, unlocks, cooldowns and timer settings. Every message is AES-256-GCM encrypted with the phone's key and bound to that connection, its direction and its position, so it cannot be read, changed or replayed. The desktop listens on the network only while a phone is paired or a pairing is in progress, and accepts only local addresses. Forget a phone on either side to stop; nothing is deleted.
+
+**Android 17 and newer** ask for the local network permission at pairing. Windows may ask once whether Focus can use the network: allow it on private networks.
+
+**Not yet on the phone:** notifications and reminders, a timer that keeps running with the app closed, and blocking apps and sites.

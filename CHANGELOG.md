@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Focus for Android (packages/android): the extension's screens and logic in a phone app, with a Today page, a bottom bar and every Appearance choice. Built and signed on GitHub; app data never goes to cloud backup.
+- Phone sync over Wi-Fi: pair a phone in desktop Settings > Phone sync by QR code or a typed one-time code. After that the two sync automatically whenever both are open on the same network, encrypted end to end (AES-256-GCM with a per-phone key). The desktop listens only while a phone is paired or a pairing is in progress, and only accepts local addresses.
 - Settings > Appearance > Surface look: Skeuomorphic Glass and a pink and blue glass variant, alongside the original look (now named Soft Neumorphic, still the default). Saved like the other appearance choices; not used on the floating timer or the in-page countdown.
 - Soft Blush accent palette for Calm and Bold, with Deep Pink kept for Bold highlights.
 - Breaks on every timer surface (desktop Today ring, floating timer compact and expanded, extension popup, in-browser countdown): break countdown and label in the ring, in the break-ring colour. The in-browser countdown now stays through a break.
@@ -19,6 +21,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - In side-by-side browser panes, each countdown keeps its own position, size and mode.
 
 ### Fixed
+- Windows: the Python challenge runner starts from a script file instead of a long command-line argument.
 - Floating timer in a break: the dial no longer shrinks or shifts off-centre, the countdown sits centred in the ring, and manual breaks no longer show the focus length. The expanded dial's ring progress updates again.
 
 ### Changed

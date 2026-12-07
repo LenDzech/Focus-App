@@ -6,7 +6,7 @@ import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path f
 import { StudyService, FileBlobs, emptyStudy, type SecretStore } from './study'; import { handleStudyAction } from './studyActions'; import { createOcr } from './ocr'; import { ChallengeService } from './challengeService'; import { PracticeService, emptyPractice } from './practiceService'; import { getActiveWindow, activeWindowSupport, stopActiveWindowWatcher } from './activeWindow';
 import * as http from 'node:http';
 import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, miniBounds, WIDGET_MIN, WIDGET_MINI } from './bounds';
-import { detectCompat, fullCompat } from './compat'; import { findPython } from './codeRunner'; import { startHostLink } from './hostLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
+import { detectCompat, fullCompat } from './compat'; import { findPython } from './codeRunner'; import { startHostLink, type HostLink } from './hostLink'; import { startPhoneLink, type PhoneLink } from './phoneLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
 
 // Wayland: GNOME ignores always-on-top from native Wayland windows, so run through XWayland (to be verified on real Ubuntu).
 if (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || process.env.WAYLAND_DISPLAY)) app.commandLine.appendSwitch('ozone-platform', 'x11');
@@ -23,7 +23,7 @@ app.setPath('userData', ipcPaths(process.platform, process.env, os.homedir()).di
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true };
 // Sounds play from a hidden window that is never throttled, so lead-in beats stay evenly spaced while Focus sits in the tray.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-let soundWin: BrowserWindow | null = null;
+let soundWin: BrowserWindow | null = null; let hostLink: HostLink | null = null, phoneLink: PhoneLink | null = null;
 function createSoundWindow() { soundWin = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, title: 'Focus sounds', webPreferences: { ...web, backgroundThrottling: false } }); soundWin.loadFile(page('sound.html')); soundWin.on('closed', () => { soundWin = null; }); }
 const page = (f: string) => path.join(__dirname, '..', 'renderer', f);
 
@@ -155,7 +155,9 @@ app.whenReady().then(() => {
     currentSession: k => (k === 'focus' ? (engine.s.timer.status !== 'idle' ? `s${engine.s.timer.startedAt}` : null) : practice.s.session?.id ?? null),
     materialText: id => { const m = study.s.materials.find(x => x.id === id); return m ? { name: m.name, text: C.materialText(study.d.blobs.read(m.id)) } : null; } });
   const paths = ipcPaths(process.platform, process.env, os.homedir(), os.userInfo().username);
-  startHostLink(engine, paths, { onListenError: e => { registrations.push({ browser: 'All', status: 'error', message: `The browser connection could not start (${(e as NodeJS.ErrnoException).code ?? e.message}). Restart Focus; if it keeps happening, another program may be using it.` }); }, onOpen: (view, site) => { showMain(); main?.webContents.send('focus:open', { view, site }); }, onTabMatch: h => practice.reportTab(h), practiceHosts: () => practice.trackedHosts() });
+  hostLink = startHostLink(engine, paths, { onListenError: e => { registrations.push({ browser: 'All', status: 'error', message: `The browser connection could not start (${(e as NodeJS.ErrnoException).code ?? e.message}). Restart Focus; if it keeps happening, another program may be using it.` }); }, onOpen: (view, site) => { showMain(); main?.webContents.send('focus:open', { view, site }); }, onTabMatch: h => practice.reportTab(h), practiceHosts: () => practice.trackedHosts() });
+  // Phone sync over Wi-Fi: listens only while a phone is paired or a pairing is in progress (Settings > Phone sync).
+  phoneLink = startPhoneLink({ dir: app.getPath('userData'), hub: () => hostLink, onChange: v => engine.setPhoneSync(v), log: m => console.log('Phone sync:', m) }); engine.setPhoneSync(phoneLink.view());
   try { registrations = registerNativeHost({ platform: process.platform, home: os.homedir(), env: process.env, dir: paths.dir, electronPath: process.env.APPIMAGE || process.execPath, hostScript: path.join(__dirname, 'native-host.js') }); }
   catch (e: any) { registrations = [{ browser: 'All', status: 'error', message: `Could not register the browser connection: ${e.message}` }]; }
   tray = new Tray(icon(false)); tray.on('click', showMain); buildTrayMenu();
@@ -168,6 +170,9 @@ app.whenReady().then(() => {
     ocrData: () => { try { return fs.existsSync(createRequire(path.join(__dirname, 'x.js')).resolve('@tesseract.js-data/eng/4.0.0/eng.traineddata.gz')); } catch { return false; } }, python: findPython,
     secureStorage: () => safeStorage.isEncryptionAvailable(), notifications: () => Notification.isSupported(), browsers: () => registrations, extensions: () => engine.extensions }));
   ipcMain.handle('focus:action', (_e, name: string, arg: any) => {
+    if (name === 'phonePair') return phoneLink ? phoneLink.startPairing().then(value => ({ ok: true, value }), (e: Error) => ({ ok: false, error: `Could not start pairing: ${e.message}` })) : { ok: false, error: 'Phone sync is not running.' };
+    if (name === 'phonePairCancel') { phoneLink?.cancelPairing(); return { ok: true }; }
+    if (name === 'phoneForget') return phoneLink?.forget(String(arg)) ? { ok: true } : { ok: false, error: 'That phone is not paired.' };
     if (name === 'toggleWidget') { toggleWidget(); return { ok: true }; }
     if (name === 'hideWidget') { if (widget && !widget.isDestroyed()) widget.close(); return { ok: true }; } // the timer keeps running
     if (name === 'widgetMode') { if (arg !== 'mini' && arg !== 'expanded') return { ok: false, error: 'Unknown widget mode' }; setWidgetMode(arg); return { ok: true }; }
@@ -423,6 +428,17 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
       S.softBack = { finish: engine.s.settings.finish, blur: await js("getComputedStyle(document.getElementById('appearanceCard')).backdropFilter") };
       engine.updateSettings({ theme: theme0 }); broadcast(); await wait(500); await js("document.querySelector('#appearanceCard > summary').click()"); await wait(200); out.setLook = S;
     }
+    { // Settings > Phone sync: a pairing shows a working QR code and the typed code, then is cancelled; nothing listens before or after
+      const P: any = {}; await js("document.getElementById('tab-settings').click(); document.querySelector('#phoneCard > summary').click()"); await wait(500);
+      P.before = await js("document.getElementById('phoneNet').textContent"); P.listeningBefore = !!phoneLink?.view().listening;
+      await js("document.getElementById('phonePair').click()"); await wait(1500);
+      P.qr = await js("(() => { const i = document.getElementById('phoneQr'); return { w: i.naturalWidth, shown: i.checkVisibility() }; })()"); P.code = await js("document.getElementById('phoneCode').textContent");
+      P.when = await js("document.getElementById('phonePairWhen').textContent"); P.listening = !!phoneLink?.view().listening;
+      await js("document.getElementById('phoneCard').scrollIntoView()"); await wait(300); await shot('settings-phone-pairing');
+      P.axe = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ";axe.run(document.getElementById('phoneCard'),{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))");
+      await js("document.getElementById('phonePairCancel').click()"); await wait(800); P.after = { box: await js("document.getElementById('phonePairBox').hidden"), listening: !!phoneLink?.view().listening };
+      await js("document.querySelector('#phoneCard > summary').click()"); out.phone = P;
+    }
     out.axe = {}; out.axeWidget = widget ? await widget.webContents.executeJavaScript(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ';axe.run(document,{resultTypes:["violations"]}).then(r=>r.violations.map(v=>v.id))') : 'no widget'; const axeSrc = fs.readFileSync(process.env.FOCUS_AXE!, 'utf8'); await js(axeSrc);
     for (const id of ['today', 'focus', 'sites', 'study', 'materials', 'quiz', 'challenges', 'practice', 'insights', 'settings']) { await js(`document.getElementById('tab-${id}').click()`); await wait(1300);
       out.axe[id] = await js("axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0].target.join(' ') })))"); }
@@ -430,7 +446,8 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
   out.pageErrors = pageErrors;
   // The run checks its own key results, so a broken screen fails loudly instead of only being recorded.
   const must: [string, boolean][] = [
-    ['Settings: General first and open; the other sections alphabetical, folded at start, one open at a time', !!out.setLook && JSON.stringify(out.setLook.order) === JSON.stringify(['General', 'Appearance', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Sounds', '"Still there?" for auto-Pomodoro']) && out.setLook.openAtStart.length === 0 && out.setLook.generalShown && out.setLook.soundFolded && JSON.stringify(out.setLook.afterSound) === '["Sounds"]' && out.setLook.soundShown && JSON.stringify(out.setLook.afterAp) === '["Appearance"]' && out.setLook.afterClose.length === 0],
+    ['Phone sync: pairing shows a working QR code and the code, listens only while pairing, and Cancel stops it', !!out.phone && out.phone.listeningBefore === false && out.phone.qr.w > 100 && out.phone.qr.shown && /^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/.test(out.phone.code) && /expires in \d+:\d\d/.test(out.phone.when) && out.phone.listening === true && out.phone.after.box === true && out.phone.after.listening === false && Array.isArray(out.phone.axe) && out.phone.axe.length === 0],
+    ['Settings: General first and open; the other sections alphabetical, folded at start, one open at a time', !!out.setLook && JSON.stringify(out.setLook.order) === JSON.stringify(['General', 'Appearance', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Sounds', '"Still there?" for auto-Pomodoro']) && out.setLook.openAtStart.length === 0 && out.setLook.generalShown && out.setLook.soundFolded && JSON.stringify(out.setLook.afterSound) === '["Sounds"]' && out.setLook.soundShown && JSON.stringify(out.setLook.afterAp) === '["Appearance"]' && out.setLook.afterClose.length === 0],
     ['Appearance: Soft Neumorphic is kept as the current choice; labels are Soft Neumorphic, Skeuomorphic Glass, Citrus & Indigo, Soft Blush, Calm, Bold', !!out.setLook && out.setLook.softChecked === 'soft' && ['soft=Soft Neumorphic', 'glass=Skeuomorphic Glass', 'glassBlend=Glass, pink and blue', 'default=Citrus & Indigo', 'indigo=Indigo Blue', 'blush=Soft Blush', 'calm=Calm', 'bold=Bold'].every(l => out.setLook.labels.includes(l))],
     ['Skeuomorphic Glass applies to the app and is saved; the floating timer keeps its solid look', !!out.setLook && out.setLook.glass.saved === 'glass' && out.setLook.glass.root === 'glass' && /blur/.test(out.setLook.glass.blur) && /blur/.test(out.setLook.glass.side) && !!out.setLook.widget && out.setLook.widget.finish === 'glass' && out.setLook.widget.blur === 'none' && out.setLook.blendSaved === 'glassBlend' && out.setLook.blendTint >= 2 && out.setLook.softBack.finish === 'soft' && out.setLook.softBack.blur === 'none'],
     ['Soft Blush: pastel controls in Calm and Bold, Deep Pink only as Bold highlights', !!out.setLook && out.setLook.blushCalm.saved === 'blush' && out.setLook.blushCalm.accent === '#F7C2D1' && out.setLook.blushCalm.focus === '#B8457A' && out.setLook.blushBold.accent === '#F7C2D1' && out.setLook.blushBold.focus === '#F53DBE' && out.setLook.blushBold.g3 === '#F53DBE'],
@@ -466,5 +483,5 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(out, null, 1)); quitting = true; if (out.failedChecks.length) app.exit(1); else app.quit();
 });
 app.on('second-instance', showMain);
-app.on('before-quit', () => { stopActiveWindowWatcher(); quitting = true; ocr.close().catch(() => {}); });
+app.on('before-quit', () => { stopActiveWindowWatcher(); quitting = true; phoneLink?.close(); hostLink?.close(); ocr.close().catch(() => {}); });
 app.on('window-all-closed', () => { /* stay alive in the tray */ });

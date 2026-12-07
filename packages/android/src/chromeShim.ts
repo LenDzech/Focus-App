@@ -6,11 +6,11 @@
  * - alarms: timers while the app is on screen, and any that came due while it was away fire as soon as it is back
  *   (the timer and gate state are wall-clock based, so nothing drifts);
  * - runtime messaging: in-page, queued until the logic has registered its listener;
- * - blocking, tabs, offscreen sound pages and the desktop native link: present but inactive for now (blocking arrives in a later version,
- *   and desktop sync will use Wi-Fi pairing instead of the native link).
+ * - the desktop native link: the encrypted Wi-Fi tunnel to a paired desktop (phoneTunnel.ts), passed in as connectNative;
+ * - blocking, tabs and offscreen sound pages: present but inactive for now (blocking arrives in a later version).
  */
 export interface Store { load(): Promise<Record<string, unknown>>; save(key: string, value: unknown): Promise<void>; remove(key: string): Promise<void> }
-export interface ShimDeps { store: Store; now: () => number; navigate: (url: string) => void; setTimer?: (f: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void; onResume?: (f: () => void) => void }
+export interface ShimDeps { store: Store; now: () => number; navigate: (url: string) => void; /** The desktop link (the Wi-Fi tunnel once paired); throws while there is none. */ connectNative?: () => any; setTimer?: (f: () => void, ms: number) => unknown; clearTimer?: (h: unknown) => void; onResume?: (f: () => void) => void }
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 /** Longest single wait; longer alarms are re-armed in steps, so a sleeping device never leaves one far in the past. */
@@ -53,7 +53,7 @@ export function createChrome(d: ShimDeps) {
       onStartup: inactive, onInstalled: inactive,
       onMessage: { addListener: (f: any) => { msgL.push(f); for (const q of queued.splice(0)) deliver(q.m).then(q.res); }, removeListener() {} },
       sendMessage: (m: any) => (msgL.length ? deliver(m) : new Promise(res => queued.push({ m, res }))),
-      connectNative: () => { throw new Error('pairing with the desktop app over Wi-Fi is not set up yet'); },
+      connectNative: () => { if (!d.connectNative) throw new Error('pairing with the desktop app over Wi-Fi is not set up yet'); const p = d.connectNative(); p.onDisconnect.addListener(() => { chrome.runtime.lastError = p.lastError ? { message: p.lastError } : undefined; queueMicrotask(() => { chrome.runtime.lastError = undefined; }); }); return p; },
     },
     storage: { local: storageLocal, session: storageSession, onChanged: { addListener: (f: any) => changeL.push(f), removeListener() {} } },
     alarms: {

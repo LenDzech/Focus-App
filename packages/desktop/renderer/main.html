@@ -159,6 +159,20 @@
     <p class="muted" id="remWhen">Monday to Saturday at <span id="remTimes">8 AM, 11 AM, 2 PM, 5 PM and 8 PM</span>, only until you have recorded 60 minutes of focus that day. None during a session, none on Sunday and none after 10 PM. If Focus was closed at a reminder time, you get at most one catch-up that day.</p>
     <div class="form"><button class="btn" id="remPause" aria-describedby="remState">Pause for today</button></div><p class="muted" id="remState" role="status"></p><label class="row">Remind me about unfinished material<input id="matRemOn" type="checkbox" role="switch" aria-describedby="matRemHelp" /></label>
     <p class="muted" id="matRemHelp">When your current material has gone 2.5 days without being finished, a reminder every two hours from 8 AM to 8 PM (none during a quiz). Clicking it opens the quiz. They stop when you finish the material or add new material.</p><p class="err" id="remErr" role="alert"></p></div></details>
+   <details class="card setsec" id="phoneCard"><summary class="card-head"><span class="badge indigo" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg></span><h2>Phone sync</h2></summary><div class="setbody">
+    <p class="muted">Sync the Focus app on your Android phone over your Wi-Fi: sites, questions, unlocks, cooldowns and timer settings. Everything stays on your devices and is encrypted between them. Focus uses the network only while a phone is paired or a pairing is in progress.</p>
+    <ul class="list" id="phoneList" aria-label="Paired phones"></ul>
+    <div class="form" id="phonePairRow"><button class="btn primary" id="phonePair" type="button">Pair a phone</button></div>
+    <div class="pairbox" id="phonePairBox" hidden role="group" aria-labelledby="phonePairHead">
+     <p id="phonePairHead"><strong>On your phone:</strong> open Focus, go to Settings &gt; Desktop app sync, and scan this code. Or tap Type a code instead and enter the code below.</p>
+     <img id="phoneQr" class="pairqr" alt="QR code for pairing your phone" width="220" height="220" />
+     <p class="paircode" id="phoneCode" aria-label="Pairing code"></p>
+     <p class="muted" id="phonePairWhen" aria-live="polite"></p>
+     <div class="form"><button class="btn" id="phonePairCancel" type="button">Cancel</button></div>
+    </div>
+    <p class="muted" id="phoneNet"></p>
+    <details class="about"><summary>If the phone cannot find this computer</summary><p>Both must be on the same Wi-Fi, with Focus open on each. The first time, Windows may ask whether Focus can use the network: allow it on private networks. Some guest or public networks keep devices apart; pair on your home network instead.</p></details>
+    <p class="err" id="phoneErr" role="alert"></p></div></details>
    <details class="card setsec" id="soundCard"><summary class="card-head"><span class="badge teal" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span><h2>Sounds</h2></summary><div class="setbody">
     <label class="row">Play sounds<input id="sndOn" type="checkbox" role="switch" /></label>
     <label class="row">Volume<input id="sndVol" type="range" min="0" max="100" step="5" aria-valuetext="35%" /></label>
@@ -200,4 +214,4 @@
  </main></div>
 <!--shared:celebrate--><div id="celebrate" class="celebrate" role="status" aria-live="polite" hidden><div class="celebrate-box"><div class="fire" aria-hidden="true">&#128293;</div><h2 id="celT"></h2><ul class="celrules" id="celRules"></ul><button class="btn primary" id="celOk">Nice</button></div><div id="confetti" aria-hidden="true"></div></div><!--/shared:celebrate-->
 <div class="sr" aria-live="polite" id="sr"></div>
-<script src="common.js"></script><script src="sounds.js"></script><script src="soundSettings.js"></script><script src="main.js"></script><script src="schedule.js"></script><script src="insights.js"></script><script src="materials.js"></script><script src="challenges.js"></script><script src="practice.js"></script><script src="screencheck.js"></script><script src="sites.js"></script><script src="quiz.js"></script></body></html>
+<script src="common.js"></script><script src="sounds.js"></script><script src="soundSettings.js"></script><script src="main.js"></script><script src="schedule.js"></script><script src="insights.js"></script><script src="materials.js"></script><script src="challenges.js"></script><script src="practice.js"></script><script src="screencheck.js"></script><script src="sites.js"></script><script src="quiz.js"></script><script src="phoneSync.js"></script></body></html>

@@ -16,3 +16,4 @@ export * from './material'; export * from './consent'; export * from './generati
 export * from './challenge'; export * from './practice';
 export * from './screenCheck';
 export * from './cheers';
+export * from './pairing';

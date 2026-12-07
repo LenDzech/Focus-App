@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(FocusLinkPlugin.class); // Wi-Fi link to the desktop app
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
