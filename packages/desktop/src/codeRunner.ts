@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn } from 'node:child_process'; import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
 import * as C from '@focus/core';
 export interface RunResult { ok: boolean; unavailable?: string; passed: number; total: number; error?: string; failures: { index: number; hidden: boolean; args?: unknown; expected?: unknown; got?: unknown; error?: string }[] }
 type CodeSpec = Extract<C.ChallengeSpec, { grading: 'code' }>;
@@ -31,7 +31,11 @@ export async function runCode(spec: CodeSpec, code: string, o: { timeoutMs?: num
   const total = spec.cases.length, none: RunResult = { ok: false, passed: 0, total, failures: [] }; if (typeof code !== 'string' || !code.trim()) return { ...none, error: 'Write your solution first.' }; if (code.length > 100_000) return { ...none, error: 'The solution is too long.' };
   const input = JSON.stringify({ code, fn: spec.fn, cases: spec.cases.map(c => ({ args: c.args })) }), limit = o.timeoutMs ?? 10_000;
   let r; if (spec.language === 'javascript') r = await exec(process.execPath, ['-e', JS], input, limit, { ELECTRON_RUN_AS_NODE: '1', PATH: process.env.PATH });
-  else { const py = await findPython(); if (!py) return { ...none, unavailable: 'Python is not installed on this computer. Install Python 3, or use a JavaScript challenge.' }; r = await exec(py, py === 'py' ? ['-3', '-c', PY] : ['-c', PY], input, limit, { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, PYTHONIOENCODING: 'utf-8' }); }
+  else { const py = await findPython(); if (!py) return { ...none, unavailable: 'Python is not installed on this computer. Install Python 3, or use a JavaScript challenge.' }; // The runner script goes in a private temporary file rather than on the command line: Windows rebuilds a multi-line argument with quotes
+    // from one string, which is fragile, and a file has no length limit.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-py-')), file = path.join(dir, 'runner.py'); fs.writeFileSync(file, PY, 'utf8');
+    try { r = await exec(py, py === 'py' ? ['-3', file] : [file], input, limit, { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, PYTHONIOENCODING: 'utf-8' }); }
+    finally { fs.rmSync(dir, { recursive: true, force: true }); } }
   if (r.spawnError) return { ...none, error: `Could not start the runner: ${r.spawnError}` }; if (r.timedOut) return { ...none, error: `Your code took too long (limit: ${Math.round(limit / 1000)} seconds). Check for an endless loop.` };
   let j: any; try { j = JSON.parse(r.stdout); } catch { return { ...none, error: 'Your code stopped before finishing (it may have exited early or crashed).' }; } if (j.error) return { ...none, error: j.error };
   const failures: RunResult['failures'] = []; let passed = 0;

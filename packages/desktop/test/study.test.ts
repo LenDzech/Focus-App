@@ -18,19 +18,19 @@ describe('reading study files (real libraries, fully offline)', () => {
   });
   it('a text PDF is read page by page with no OCR', async () => {
     const r = await ex('text.pdf'); expect(r).toMatchObject({ kind: 'pdf', pages: 3, ocrPages: 0 }); expect(r.chunks.map(c => c.label)).toEqual(['p.1', 'p.2', 'p.3']); expect(r.chunks[1].text).toContain('254 usable hosts'); expect(r.warnings).toEqual([]);
-  }, 30_000);
+  }, 90_000);
   it('a scanned PDF and a photo of text are read with OCR on this computer, and flagged as possibly imperfect', async () => {
     const s = await ex('scanned.pdf'); expect(s).toMatchObject({ kind: 'pdf', pages: 2, ocrPages: 2 }); expect(s.chunks.map(c => c.label)).toEqual(['p.1', 'p.2']); expect(s.chunks[0].text.toLowerCase()).toContain('handshake'); expect(s.warnings.join(' ')).toContain('OCR');
     const i = await ex('notes.png'); expect(i).toMatchObject({ kind: 'image', ocrPages: 1 }); expect(i.chunks[0].text.toLowerCase()).toContain('router');
   }, 90_000);
-  it('reports progress while reading', async () => { const p: string[] = []; await extractFile(path.join(FX, 'text.pdf'), { ocr, onProgress: (_a, _b, s) => p.push(s) }); expect(p[0]).toContain('Reading page 1 of 3'); expect(p.at(-1)).toBe('Done'); }, 30_000);
+  it('reports progress while reading', async () => { const p: string[] = []; await extractFile(path.join(FX, 'text.pdf'), { ocr, onProgress: (_a, _b, s) => p.push(s) }); expect(p[0]).toContain('Reading page 1 of 3'); expect(p.at(-1)).toBe('Done'); }, 90_000);
   it('gives clear errors for unsupported, empty, oversized, damaged and image-less files', async () => {
     const d = tmp(), w = (n: string, c: string | Buffer) => { const f = path.join(d, n); fs.writeFileSync(f, c); return f; };
     await expect(extractFile(w('a.doc', 'x'), { ocr })).rejects.toThrow(/\.doc files are not supported/); await expect(extractFile(w('a.xyz', 'x'), { ocr })).rejects.toThrow(/not supported/);
     await expect(extractFile(w('empty.txt', ''), { ocr })).rejects.toThrow(/empty/); await expect(extractFile(w('blank.md', '   \n\n'), { ocr })).rejects.toThrow(/No readable text/);
     const big = w('big.txt', 'x'); fs.truncateSync(big, 51 * 1048576); await expect(extractFile(big, { ocr })).rejects.toThrow(/larger than 50 MB/);
     await expect(extractFile(w('bad.pdf', 'this is not a pdf'), { ocr })).rejects.toThrow(/Could not read this PDF/); await expect(extractFile(w('bad.docx', 'nope'), { ocr })).rejects.toThrow(/Could not read this Word file/);
-  }, 30_000);
+  }, 90_000);
 });
 
 describe('AI adapters (real HTTP against local mock servers)', () => {

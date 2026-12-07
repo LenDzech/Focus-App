@@ -26,7 +26,7 @@ describe('code runner (separate process, time limit)', () => {
   });
   it('Python: passes, fails with details, handles errors and loops (skipped where Python is not installed)', async () => {
     const ok = await runCode(spec('python', 'add', ADD), 'def add(a, b):\n    return a + b\n'); if (ok.unavailable) { expect(ok.unavailable).toMatch(/Python is not installed/); return; }
-    expect(ok).toMatchObject({ ok: true, passed: 3 }); expect((await runCode(spec('python', 'add', ADD), 'def add(a, b):\n    return 0\n')).passed).toBe(1);
+    expect(ok, JSON.stringify(ok)).toMatchObject({ ok: true, passed: 3 }); expect((await runCode(spec('python', 'add', ADD), 'def add(a, b):\n    return 0\n')).passed).toBe(1);
     expect((await runCode(spec('python', 'add', ADD), 'def add(a, b)\n    return 0\n')).error).toMatch(/SyntaxError/); expect((await runCode(spec('python', 'add', ADD), 'x = 1\n')).error).toBe('Function add was not found.');
     expect((await runCode(spec('python', 'add', ADD), 'def add(a, b):\n    return 1/0\n')).failures[0].error).toMatch(/ZeroDivisionError/); expect((await runCode(spec('python', 'add', ADD), 'def add(a, b):\n    while True: pass\n', { timeoutMs: 1500 })).error).toMatch(/too long/);
   }, 30_000);
