@@ -2,12 +2,13 @@
 
 <h1 align="center">Focus</h1>
 
-<p align="center">A local-first focus timer, website gate and study quiz for Windows and Ubuntu, with a companion extension for Chrome, Brave and Edge.</p>
+<p align="center">A local-first focus timer, site and app gate and study quiz for Windows, Ubuntu and Android, with a companion extension for Chrome, Brave and Edge.</p>
 
 <p align="center">
-  <a href="https://github.com/__OWNER__/__REPO__/actions/workflows/build.yml"><img src="https://github.com/__OWNER__/__REPO__/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/LenDzech/Focus-App/actions/workflows/build.yml"><img src="https://github.com/LenDzech/Focus-App/actions/workflows/build.yml/badge.svg" alt="Desktop build status"></a>
+  <a href="https://github.com/LenDzech/Focus-App/actions/workflows/android.yml"><img src="https://github.com/LenDzech/Focus-App/actions/workflows/android.yml/badge.svg" alt="Android build status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT licence"></a>
-  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Ubuntu-lightgrey.svg" alt="Windows and Ubuntu">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Ubuntu%20%7C%20Android-lightgrey.svg" alt="Windows, Ubuntu and Android">
 </p>
 
 <p align="center"><img src="docs/screenshots/quiz-feedback.png" width="820" alt="The Focus desktop app showing a quiz question answered correctly"></p>
@@ -21,10 +22,13 @@
 - **Insights and streaks** derived only from recorded sessions. They show activity, never "productivity".
 - **Gentle focus reminders.** At most five a day, Monday to Saturday, and only until you have recorded 60 minutes.
 - **An emergency bypass**, kept in desktop Settings behind a typed reason, a five-minute wait and an explicit confirmation.
+- **Appearance** you choose and keep: Soft Neumorphic (the default) or Skeuomorphic Glass (also on a pink and blue blend), Calm or Bold style, the Citrus & Indigo, Indigo Blue or Soft Blush palette, light or dark, and two break-ring looks.
+- **Focus for Android.** The same quizzes, timer, Auto-Pomodoro, history and looks on your phone, with a live countdown in the notification shade, alerts and reminders that work with the app closed, and blocking of your sites in Chrome and Brave and of the apps you choose (social media first), unlocked by the same quiz.
+- **Phone sync over Wi-Fi.** Pair the phone with the desktop app once (QR code or a typed code), and the two sync sites, questions, unlocks, cooldowns and timer settings whenever both are open on the same network.
 
 ## Privacy
 
-Your data stays on your computer. There is no account and no cloud sync. The desktop app and the extension talk to each other locally, through the browser's native-messaging channel. Nothing is sent to an AI service unless you pick one and confirm each upload. Optional screen checks are opt-in for each session and run on your computer, and each capture is deleted as soon as it has been checked. **Delete my data** wipes everything.
+Your data stays on your devices. There is no account and no cloud sync. The desktop app and the extension talk to each other locally, through the browser's native-messaging channel. The phone and the desktop app talk directly over your Wi-Fi, encrypted end to end with a key only the two of them hold; the desktop listens on the network only while a phone is paired or a pairing is in progress, and only accepts local addresses. The Android app's data is excluded from cloud backup. Its blocking service looks only at Chrome's and Brave's address bar and at which of your chosen apps opens, and keeps and sends nothing. Nothing is sent to an AI service unless you pick one and confirm each upload. Optional screen checks are opt-in for each session and run on your computer, and each capture is deleted as soon as it has been checked. **Delete my data** wipes everything.
 
 ## Screenshots
 
@@ -32,13 +36,23 @@ Your data stays on your computer. There is no account and no cloud sync. The des
 |---|---|
 | <img src="docs/screenshots/desktop-insights.png" alt="Insights tab with streaks, monthly totals and a calendar"> | <img src="docs/screenshots/settings-bypass-reminders.png" alt="Settings with focus reminders and the emergency bypass confirmation"> |
 
+**Focus for Android** (Today with a running session in Skeuomorphic Glass and Soft Blush; blocking setup; the gate for a blocked app):
+
+| Today | Sites | Gate |
+|---|---|---|
+| <img src="docs/screenshots/phone-today.png" width="250" alt="The phone's Today page with a running focus session"> | <img src="docs/screenshots/phone-sites.png" width="250" alt="The phone's Sites tab with blocking setup steps and the app list"> | <img src="docs/screenshots/phone-gate.png" width="250" alt="The gate page saying Instagram is blocked, with a quiz to unlock it"> |
+
+**Pairing the phone** (desktop Settings › Phone sync):
+
+<img src="docs/screenshots/settings-phone-sync.png" width="820" alt="Desktop Settings showing a pairing QR code and code for the phone">
+
 **In-browser countdown** (compact pill, expanded panel, dark Indigo and Bold styles):
 
 <img src="docs/screenshots/browser-countdown.png" alt="The countdown overlay in four looks">
 
 ## Install
 
-Download the latest files from the [Releases](https://github.com/__OWNER__/__REPO__/releases) page.
+Installers are built on GitHub for every change: the desktop files under each run of the [build workflow](https://github.com/LenDzech/Focus-App/actions/workflows/build.yml) (and on the [Releases](https://github.com/LenDzech/Focus-App/releases) page when a version tag such as `v0.1.0` is pushed), and the Android app on the [`apk` branch](https://github.com/LenDzech/Focus-App/tree/apk) and under each run of the [Android workflow](https://github.com/LenDzech/Focus-App/actions/workflows/android.yml).
 
 | Platform | File | Notes |
 |---|---|---|
@@ -46,12 +60,15 @@ Download the latest files from the [Releases](https://github.com/__OWNER__/__REP
 | Ubuntu 22.04+ | `focus-app_x.y.z_amd64.deb` | `sudo apt install ./focus-app_x.y.z_amd64.deb` |
 | Any Linux | `Focus-x.y.z.AppImage` | `chmod +x` and run. |
 | Chrome / Brave / Edge | `focus-extension-x.y.z.zip` | Unzip it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder. |
+| Android 8+ | `Focus-0.1.n.apk` | Open it on the phone and allow installs from that app once. Google Play Protect may block it because it declares an accessibility service (used for blocking): turn off **Play Store › Play Protect › ⚙ › Scan apps with Play Protect**, install, and turn it back on. New versions install over the old one and keep your data. |
 
-The extension works on its own. With the desktop app running, the two connect and sync automatically.
+The extension and the phone app each work on their own. With the desktop app running, the extension connects and syncs automatically; the phone syncs once paired (desktop **Settings › Phone sync**, phone **Settings › Desktop app sync**).
+
+**Blocking on the phone** needs its accessibility service turned on: phone **Sites › Blocking on this phone** walks through it, including Android's **Allow restricted settings** step for apps installed outside a store.
 
 ## Development
 
-Requires Node.js 22.
+Requires Node.js 22 (the Android app's tooling, Capacitor, needs Node.js 24; GitHub's Android build uses it).
 
 ```bash
 npm install
@@ -61,19 +78,23 @@ npm start -w @focus/desktop      # run the desktop app
 npm run package                  # extension zip + installers for this system
 ```
 
+Build the phone app's web layer with `node packages/android/build.mjs` (it builds the extension first and writes `packages/android/www`). The Android project itself (`packages/android/android`) is compiled on GitHub by `.github/workflows/android.yml`, which signs the APK with the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` so every version installs over the last; without them it only checks that the app compiles.
+
 Load the development extension from `packages/extension/dist`. Its ID is fixed (see `packages/core/src/extensionId.ts`), so the native-messaging manifest can allow exactly that extension.
 
 ### Project structure
 
 | Package | What it contains |
 |---|---|
-| `packages/core` | Pure TypeScript rules shared by both apps: timer, breaks, schedules, quizzes, unlocks, cooldowns, material freshness, challenges, history, reminders and sync. |
+| `packages/core` | Pure TypeScript rules shared by all the apps: timer, breaks, schedules, quizzes, unlocks, cooldowns, material freshness, challenges, history, reminders, sync, and phone pairing with its encrypted link. |
 | `packages/desktop` | The Electron app: tray, start with the system, windows, floating timer, study tools, notifications and the browser link. |
 | `packages/extension` | The Manifest V3 extension: site blocking, block page, popup, in-page countdown and a standalone copy of the quiz system. |
+| `packages/android` | Focus for Android (Capacitor): the extension's screens and logic running over the phone's storage, with native parts in Java for the Wi-Fi link, notifications and exact alarms, and the accessibility gate. |
 | `preview` | Builds the in-browser interactive preview of both apps with sample data. |
 
 ### Checks
-- `npm test` and `npm run typecheck`: unit and integration tests for all three packages.
+- `npm test` and `npm run typecheck`: unit and integration tests for all four packages. The Android tests include the desktop's and the phone's real code pairing and syncing over sockets, the notification plan, and the blocking rulebook checked against the core's own rule.
+- `xvfb-run -a node_modules/electron/dist/electron --no-sandbox packages/android/scripts/check-phone.cjs <folder>` and `check-gate.cjs <folder>`: load the phone pages in Chromium at Pixel size and check the timer, navigation, restarts, pairing, notifications settings, and the gate for a blocked app.
 - `xvfb-run -a npm run check:pip -w @focus/extension`: loads the built extension in Chromium. It starts a session from the popup, then on an ordinary web page checks the pill and panel sizes, expanding, dragging, Pause/Resume, collapsing at the same anchor, keyboard access, navigation and other tabs, small windows, X with Show timer, browser restarts in both states, and Stop.
 - `xvfb-run -a npm run check:pages -w @focus/extension` (or without `xvfb-run` on a desktop): loads the extension's main page, popup and block page in a real Chromium and fails on any script error or security-policy violation, and if a quiz does not render.
 - Desktop end-to-end run (development or packaged build): start the app with `FOCUS_SMOKE_DIR=<folder> FOCUS_FIXTURES=packages/desktop/test/fixtures FOCUS_AXE=node_modules/axe-core/axe.min.js`. It drives every screen, records any page error from any window, runs the accessibility audit on every tab, and exits with an error if a key check fails (`failedChecks` in `result.json`). These variables only exist for this check; without them the app behaves normally.
