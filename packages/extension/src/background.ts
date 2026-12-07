@@ -1,13 +1,14 @@
-import { type GateData, type GateSnapshot, type SyncState, GateCore, FocusCore, routeAction, NATIVE_HOST_NAME, DEFAULTS, FRESH_MATERIAL_MS, canon, emptyGateData, siteUnlockMsOf, findRule, isBlocked, planSync, tryNotify, type NotifyLog } from '@focus/core';
+import { type GateData, type GateSnapshot, type SiteRule, type SyncState, GateCore, FocusCore, routeAction, NATIVE_HOST_NAME, DEFAULTS, FRESH_MATERIAL_MS, canon, emptyGateData, siteUnlockMsOf, findRule, isBlocked, planSync, tryNotify, type NotifyLog } from '@focus/core';
 import { type PipEvent, type PipTabs, type PipTimer, adoptTab, carryVisibility, phaseIdOf, pipPhase, pipReduce, pipTabEvent, pipTimerOf, pipVisible, readPrefs, readTabs, startCompact } from './pip';
-export interface Deps { chrome: any; now: () => number; browser?: string; tz?: string }
+/** `extraRules`: more gate entries than the synced site list (the phone passes its blocked apps as "app:<package>" rules). */
+export interface Deps { chrome: any; now: () => number; browser?: string; tz?: string; extraRules?: () => (SiteRule & { label?: string })[] }
 
 /**
  * The extension is a complete replica: it can run quizzes and unlocks on its own (the emergency bypass lives only in the desktop app's
  * Settings, though one started there is honoured here), and merges with the
  * desktop app when that is connected. MV3 workers die at any time, so everything durable lives in chrome.storage and DNR rules.
  */
-export async function startBackground({ chrome, now, browser = 'Chromium browser', tz }: Deps) {
+export async function startBackground({ chrome, now, browser = 'Chromium browser', tz, extraRules }: Deps) {
   const origin = `chrome-extension://${chrome.runtime.id}`;
   const get = async (k: string) => (await chrome.storage.local.get(k))?.[k];
   const saved = (await get('gateData')) ?? {}, data: GateData = { ...emptyGateData(), ...saved };
@@ -51,13 +52,13 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
     else if (!p && promptShown !== null) { promptShown = null; chrome.storage.local.set({ promptNotified: null }); chrome.notifications.clear('sched'); }
   }
   let focusCore: FocusCore;
-  const core: GateCore = new GateCore(data, { now, focus: () => focusCore.active, commit });
+  const core: GateCore = new GateCore(data, { now, focus: () => focusCore.active, commit, extraSites: () => (extraRules?.() ?? []).map(r => r.domain) });
   focusCore = new FocusCore(data, { now, commit, tz });
   /** Settles the Focus timer, breaks, schedules, lapsed quiz questions and expired unlocks. Persists when something changed. */
   const tickAll = () => { const a = focusCore.tick(), b = core.tick(); if (a || b) chrome.storage.local.set({ gateData: data }); publishTimer(); promptNotice(); soundTick(); return a || b; };
   function effectiveGate(): GateSnapshot {
     const t = now(), q = core.quizGate();
-    return { rules: data.sites, unlocks: data.unlocks, brk: data.activeBreak.until !== null && data.activeBreak.until > t ? data.activeBreak : { until: null }, emergency: data.emergency, focusActive: focusCore.active, at: t, quiz: q };
+    return { rules: extraRules ? [...data.sites, ...extraRules()] : data.sites, unlocks: data.unlocks, brk: data.activeBreak.until !== null && data.activeBreak.until > t ? data.activeBreak : { until: null }, emergency: data.emergency, focusActive: focusCore.active, at: t, quiz: q };
   }
   async function apply() {
     const plan = planSync(effectiveGate(), now(), origin), old = await chrome.declarativeNetRequest.getDynamicRules();
@@ -106,7 +107,7 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
 
   function uiSnapshot() {
     const q = core.quizView(), newest = data.bank.reduce((m, x) => Math.max(m, x.updatedAt ?? 0), 0);
-    return { ...focusCore.view(), now: now(), sites: data.sites, extensions: status.connected ? ['Focus desktop app'] : [], interceptionsToday: core.interceptionsToday(), settings: { ...data.quizSettings, siteUnlockMs: siteUnlockMsOf(data.quizSettings), ...data.focusSettings }, quiz: q,
+    return { ...focusCore.view(), now: now(), sites: data.sites, ...(extraRules ? { extraSites: extraRules().map(r => ({ domain: r.domain, label: r.label ?? r.domain })) } : {}), extensions: status.connected ? ['Focus desktop app'] : [], interceptionsToday: core.interceptionsToday(), settings: { ...data.quizSettings, siteUnlockMs: siteUnlockMsOf(data.quizSettings), ...data.focusSettings }, quiz: q,
       bankRev: `${core.bankRev}-${data.bank.length}-${newest}`, connection: status, pip: { visible: pipVisible(pip, pipTimerNow(), now()) } };
   }
   /** A session that the extension itself started opens the in-page countdown, in mini mode. */

@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Android: blocking. An accessibility service you turn on gates your synced sites in Chrome and Brave and the apps you choose (social media apps suggested first), opening Focus's gate page with the quiz to unlock, under the same unlock, break and bypass rules as on the computer. Works with the app closed from a rulebook the app keeps current.
 - Android: the timer as a live countdown in the notification shade and on the lock screen, alerts when sessions and breaks end and when a scheduled session is due, and focus and material reminders, all working with the app closed (exact alarms, kept across restarts). Auto-Pomodoro continues on time while the app is closed. Settings > Notifications has a switch for each, and Pause reminders for today.
 - Focus for Android (packages/android): the extension's screens and logic in a phone app, with a Today page, a bottom bar and every Appearance choice. Built and signed on GitHub; app data never goes to cloud backup.
 - Phone sync over Wi-Fi: pair a phone in desktop Settings > Phone sync by QR code or a typed one-time code. After that the two sync automatically whenever both are open on the same network, encrypted end to end (AES-256-GCM with a per-phone key). The desktop listens only while a phone is paired or a pairing is in progress, and only accepts local addresses.

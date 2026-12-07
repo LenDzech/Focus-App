@@ -4,4 +4,7 @@
     <string name="title_activity_main">Focus</string>
     <string name="package_name">io.github.lendzech.focus</string>
     <string name="custom_url_scheme">io.github.lendzech.focus</string>
+    <string name="block_service_label">Focus site and app gate</string>
+    <string name="block_service_summary">Gates the sites and apps you chose in Focus.</string>
+    <string name="block_service_description">Focus uses this to gate the sites and apps you chose. It looks only at whether one of your chosen apps opens, and at the address bar of Chrome and Brave. When something on your list is blocked, it opens Focus on its gate page, where a quiz can unlock it, as on your computer. Focus keeps nothing it sees and sends nothing anywhere. Turn this off at any time to stop gating on this phone.</string>
 </resources>

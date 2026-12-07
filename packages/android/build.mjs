@@ -13,7 +13,7 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const copied = ['styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
-for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
+for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
 await build({ entryPoints: [path.join(here, 'src', 'backend.ts')], bundle: true, format: 'iife', target: 'chrome120', outfile: path.join(out, 'backend.js'), logLevel: 'warning' });
 
 /** Replaces each `from` exactly as often as `n` says (default: at least once; null: any number), so a change upstream fails the build instead of slipping through. */
@@ -41,6 +41,23 @@ const NOTIFY_UI = `<details class="card setsec" id="notifyCard"><summary class="
  <p class="muted">These work while Focus is closed. If the desktop app also reminds you, you may get the same reminder on both; turn it off on whichever you prefer. A timer changed on your computer while this app is closed updates here when you open Focus.</p>
  <p class="muted" id="ntMsg" role="status"></p></div></details>
    `;
+// Sites tab: turning the gate on, and the apps to gate (web/apps.js)
+const BLOCK_UI = `<div class="card" id="blockSetup"><div class="card-head"><h2>Blocking on this phone</h2></div>
+ <p><span class="chip" id="blockState">Checking…</span></p>
+ <div id="blockSteps" hidden><ol class="steps">
+  <li>Tap <strong>Open accessibility settings</strong>, then <strong>Downloaded apps</strong> (or Installed apps) &gt; <strong>Focus site and app gate</strong>, and turn it on.</li>
+  <li>If Android says the setting is unavailable: tap <strong>Open app info</strong>, then the <strong>⋮</strong> menu &gt; <strong>Allow restricted settings</strong>, confirm, and do step 1 again. (Android asks this of apps installed outside a store. It cannot be done during a phone call.)</li></ol>
+  <div class="form"><button class="btn primary" id="blockOpen" type="button">Open accessibility settings</button><button class="btn" id="blockInfo" type="button">Open app info</button></div></div>
+ <p class="muted">The gate looks only at whether one of your chosen apps opens and at the address bar of Chrome and Brave. When something on your lists is blocked it opens its gate here, where a quiz unlocks it as on your computer. It keeps nothing and sends nothing. You can turn it off in Android settings at any time.</p></div>
+<div class="card" id="appsCard"><div class="card-head"><h2>Apps on this phone</h2></div>
+ <ul class="list" id="appList" aria-label="Gated apps"></ul>
+ <div class="form"><button class="btn" id="appAdd" type="button">Add apps</button></div>
+ <p class="muted">Apps are gated on this phone only. Unlocks, breaks and the emergency bypass apply to them as to sites, and a gated app can be removed only while it is unlocked.</p>
+ <p class="muted" id="appsMsg" role="status" aria-live="polite"></p>
+ <div class="appsheet" id="appSheet" hidden role="dialog" aria-modal="true" aria-labelledby="appSheetHead"><div class="appsheet-in"><h2 id="appSheetHead">Add apps to gate</h2>
+  <input id="appSearch" type="search" placeholder="Search your apps" aria-label="Search your apps" autocomplete="off" /><div id="appChoices" class="appchoices"></div>
+  <div class="form"><button class="btn primary" id="appDone" type="button">Done</button></div></div></div></div>
+`;
 // Wording: this is a phone.
 const PHONE = [['this browser', 'this phone', null], ['This browser', 'This phone', null]];
 const page = (src, dest, extra) => {
@@ -51,7 +68,7 @@ const page = (src, dest, extra) => {
     ['<script src="common.js"></script>', '<script src="backend.js"></script><script src="common.js"></script>', 1],
     ...extra]);
   t = t.replace(/<script src="pip\.js"><\/script>/g, ''); // no in-page countdown on the phone
-  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script>' : '') + '<script src="nav.js"></script></body>');
+  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script><script src="apps.js"></script>' : '') + '<script src="nav.js"></script></body>');
   fs.writeFileSync(path.join(out, dest), t);
 };
 page('popup.html', 'index.html', [['<body class="popup">', '<body class="popup out">', 1], ['<title>Focus timer</title>', '<title>Today · Focus</title>', 1], ['Focus timer</h1>', 'Today</h1>', 1]]);
@@ -63,9 +80,15 @@ page('app.html', 'app.html', [
   ['<section id="view-sites" role="tabpanel"', '<section id="view-sites" role="tabpanel" data-phone-note="1"', 1],
   ['<details class="card setsec" id="schedCard">', NOTIFY_UI + '<details class="card setsec" id="schedCard">', 1],
   ...PHONE]);
-// a note on the Sites tab until phone blocking exists
-{ const f = path.join(out, 'app.html'); let t = fs.readFileSync(f, 'utf8');
-  t = t.replace(/(<section id="view-sites" role="tabpanel" data-phone-note="1"[^>]*>)/, '$1<p class="phonenote">Your sites list is kept here and will sync with the desktop app. Blocking apps and sites on this phone comes in a later version.</p>');
+// the Sites tab: blocking setup and the phone's apps, above the synced sites list
+{ const f = path.join(out, 'app.html'); let t = fs.readFileSync(f, 'utf8'); const before = t;
+  t = t.replace(/(<section id="view-sites" role="tabpanel" data-phone-note="1"[^>]*>)/, '$1' + BLOCK_UI); if (t === before) throw new Error('app.html: the Sites tab was not found');
   fs.writeFileSync(f, t); }
+// the gate page (blocked.html), as in the extension, with the phone's logic and app names
+{ let t = fs.readFileSync(path.join(D, 'blocked.html'), 'utf8');
+  t = swap(t, 'blocked.html', [['<html lang="en" data-surface="extension">', '<html lang="en" data-surface="extension" class="android">', 1], ['<script src="blocked.js"></script>', '<script src="backend.js"></script><script src="blocked.js"></script><script src="gate.js"></script>', 1], ...PHONE]);
+  t = t.replace(/<script src="pip\.js"><\/script>/g, '').replace(/(<link rel="stylesheet" href="blocked\.css" \/>)/, '$1<link rel="stylesheet" href="android.css" />');
+  fs.writeFileSync(path.join(out, 'blocked.html'), t); fs.copyFileSync(path.join(D, 'blocked.css'), path.join(out, 'blocked.css'));
+  fs.writeFileSync(path.join(out, 'blocked.js'), swap(fs.readFileSync(path.join(D, 'blocked.js'), 'utf8'), 'blocked.js', [['Selected websites stay blocked', 'Your chosen sites and apps stay blocked', 1], ...PHONE])); }
 for (const f of ['app.js', 'popup.js', 'backend.js']) { const p = path.join(out, f); fs.writeFileSync(p, swap(fs.readFileSync(p, 'utf8'), f, PHONE)); }
 console.log(`Phone web layer: ${fs.readdirSync(out).length} entries in ${path.relative(process.cwd(), out) || '.'}`);

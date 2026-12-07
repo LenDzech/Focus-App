@@ -53,7 +53,8 @@ export const emptyGateData = (): GateData => ({ sites: [], sitesAt: 0, unlocks: 
   cooldown: emptyCooldown(), cooldownAt: 0, activeQuiz: null, lastQuiz: [], hardAttempt: 1, quizHistory: [], lastResult: null, quizSettings: defaultQuizSettings(), settingsAt: 0, epoch: 0,
   qstate: {}, batches: {},
   timer: idleTimer(), timerAt: 0, schedulePrompt: null, breaks: { consecutive: 0 }, breakOffer: null, activeBreak: { until: null }, sessions: [], challengeHistory: [], practiceSessions: [], achievements: {}, focusSettings: { focusMs: DEFAULTS.focusMs, rewindMs: DEFAULTS.rewindMs, autoPomodoro: false, sound: defaultSound() }, focusSettingsAt: 0, schedules: [], schedulesAt: 0, fired: {} });
-export interface GateEnv { now(): number; commit(): void; focus(): boolean }
+/** `extraSites`: gate keys besides the synced site list that may be quizzed and unlocked (the phone's blocked apps, as "app:<package>"). */
+export interface GateEnv { now(): number; commit(): void; focus(): boolean; extraSites?(): string[] }
 
 export interface QuizView {
   cooldownStatus: CooldownStatus; cooldownRemainingMs: number; freshness: { status: FreshnessStatus; remainingMs: number };
@@ -108,9 +109,11 @@ export class GateCore {
     const cur = this.d.sites.find(r => r.domain === domain); if (cur?.includeSubdomains && !includeSubdomains) this.requireGate(domain, `stop blocking the subdomains of ${domain}`);
     this.d.sites = [...this.d.sites.filter(r => r.domain !== domain), { domain, includeSubdomains }].sort((a, b) => a.domain.localeCompare(b.domain)); this.d.sitesAt = this.now; this.env.commit();
   }
+  /** On the synced site list, or one of the extra gate keys (see GateEnv). */
+  private listed(site: string) { return this.d.sites.some(r => r.domain === site) || (this.env.extraSites?.() ?? []).includes(site); }
   removeSite(domain: string) { if (this.d.sites.some(r => r.domain === domain)) this.requireGate(domain, `remove ${domain}`); this.d.sites = this.d.sites.filter(r => r.domain !== domain); this.d.sitesAt = this.now; this.env.commit(); }
   recordInterception(site: string, at: number) {
-    if (!this.d.sites.some(r => r.domain === site) || this.d.interceptions.some(i => i.at === at && i.site === site)) return;
+    if (!this.listed(site) || this.d.interceptions.some(i => i.at === at && i.site === site)) return;
     this.d.interceptions = [...this.d.interceptions, { at, site }].slice(-5000); this.env.commit();
   }
   // ---- settings ----
@@ -187,7 +190,7 @@ export class GateCore {
   startQuiz(site: string) {
     const now = this.now, d = this.d, focus = this.env.focus();
     if (d.activeQuiz) throw new Error('A quiz is already in progress');
-    if (!d.sites.some(r => r.domain === site)) throw new Error('Choose one of your blocked sites');
+    if (!this.listed(site)) throw new Error('Choose one of your blocked sites');
     const cd = cooldownStatus(d.cooldown, now);
     if (cd === 'cooling') throw new Error(`Cooldown active. Quizzes are available again in ${mmss(cooldownRemainingMs(d.cooldown, now))}.`);
     // Quizzes come from the current material batch only (batches.ts): its questions not yet cleared and not cooling down.

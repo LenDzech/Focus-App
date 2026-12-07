@@ -77,7 +77,8 @@ window.renderQuiz = function (s) {
     if (!b.eligible && b.nextEligibleAt) chip(bc, `Next questions back in ${fmtLong(b.nextEligibleAt - s.now)}`, true); }
   if (s.bankRev !== bankRev) { bankRev = s.bankRev; loadList(); }
   // start card
-  const sel = $('quizSite'), cur = sel.value; if (sel.options.length !== s.sites.length || [...sel.options].some((o, i) => o.value !== s.sites[i].domain)) { sel.replaceChildren(...s.sites.map(r => E('option', { value: r.domain, textContent: r.domain }))); if (cur) sel.value = cur; }
+  /* sites, then any extra gate entries the page offers (the phone's blocked apps, shown by name) */ const opts = [...s.sites.map(r => [r.domain, r.domain]), ...(s.extraSites || []).map(x => [x.domain, x.label || x.domain])];
+  const sel = $('quizSite'), cur = sel.value; if (sel.options.length !== opts.length || [...sel.options].some((o, i) => o.value !== opts[i][0] || o.textContent !== opts[i][1])) { sel.replaceChildren(...opts.map(([v, t]) => E('option', { value: v, textContent: t }))); if (cur) sel.value = cur; }
   const chips = $('quizChips'); chips.replaceChildren();
   if (q.cooldownStatus === 'cooling') chip(chips, `Cooldown: ${fmtLong(q.cooldownRemainingMs)} left`, true);
   else if (q.cooldownStatus === 'hard-quiz-due') chip(chips, `Harder quiz due (${q.hardAttempt === 2 ? 'final attempt' : 'first attempt'})`, true);

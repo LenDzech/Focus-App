@@ -9,6 +9,11 @@ import { nativeTransport, ensureLocalNetwork } from './nativeTransport';
 import { scanQr } from './qrScan';
 import { registerPlugin } from '@capacitor/core';
 import { buildPlan, replayTransitions, readNotifyPrefs, type NotifyPlan, type NotifyPrefs } from './notifyPlan';
+import { buildRulebook, blockedApp, appKey, validPkg, APP_URL_HOST, SUGGESTED, type PhoneApp } from './blockRules';
+
+interface FocusBlockPlugin { setRules(o: { rules: string }): Promise<void>; status(): Promise<{ enabled: boolean; running: boolean }>; openAccessibility(): Promise<void>; openAppInfo(): Promise<void>;
+  listApps(): Promise<{ apps: PhoneApp[] }>; launchApp(o: { pkg: string }): Promise<void>; openUrl(o: { url: string }): Promise<void> }
+const FocusBlock = registerPlugin<FocusBlockPlugin>('FocusBlock');
 
 interface FocusNotifyPlugin { setPlan(o: { plan: string }): Promise<void>; status(): Promise<{ granted: boolean; exact: boolean }>; request(): Promise<{ granted: boolean; exact: boolean }> }
 const FocusNotify = registerPlugin<FocusNotifyPlugin>('FocusNotify');
@@ -24,6 +29,7 @@ export const preferencesStore: Store = {
   remove: k => Preferences.remove({ key: PREFIX + k }),
 };
 const w = window as any, KEY = 'phonePairing';
+const phoneApps = (): PhoneApp[] => ((shim.data().phoneApps as PhoneApp[]) ?? []).filter(a => a && validPkg(a.pkg));
 /** The phase changes that happened while the app was closed or in the background, which the notification alarms stood in for (see notifyPlan.ts). */
 function replayStored(): boolean {
   const L = shim.data(), saved = L.gateData as C.GateData | undefined; if (!saved) return false;
@@ -44,7 +50,7 @@ const shim = createChrome({
   },
 });
 w.chrome = shim.chrome; w.__focusFlush = shim.flush;
-w.__ready = shim.ready.then(async () => { replayStored(); await shim.flush(); await startBackground({ chrome: shim.chrome, now: Date.now, browser: phoneName(navigator.userAgent), tz }); replan(0); askOnce(); return true; });
+w.__ready = shim.ready.then(async () => { replayStored(); await shim.flush(); await startBackground({ chrome: shim.chrome, now: Date.now, browser: phoneName(navigator.userAgent), tz, extraRules: () => phoneApps().map(a => ({ domain: appKey(a.pkg), includeSubdomains: false, label: a.label })) }); replan(0); askOnce(); return true; });
 
 // ---- notifications: hand Android the plan whenever the timer, the data or the switches change ----
 let planTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,12 +60,36 @@ function replan(delay = 400) {
     const L = shim.data(); if (!L.gateData || reloading) return;
     const plan = buildPlan({ ...C.emptyGateData(), ...(L.gateData as C.GateData) }, Date.now(), readNotifyPrefs(L.phoneNotify), tz);
     void shim.chrome.storage.local.set({ notifyPlan: plan }); FocusNotify.setPlan({ plan: JSON.stringify(plan) }).catch(() => { /* not on Android (tests, previews) */ });
+    // the gate's rulebook, with the breaks the plan has ahead (blockRules.ts)
+    FocusBlock.setRules({ rules: JSON.stringify(buildRulebook({ ...C.emptyGateData(), ...(L.gateData as C.GateData) }, phoneApps(), plan, Date.now())) }).catch(() => {});
   }, delay);
 }
-shim.chrome.storage.onChanged.addListener((ch: Record<string, unknown>) => { if (ch.gateData || ch.phoneNotify) replan(); });
+shim.chrome.storage.onChanged.addListener((ch: Record<string, unknown>) => { if (ch.gateData || ch.phoneNotify || ch.phoneApps) replan(); });
+
+// Links to web pages open in your browser (and a gate's Continue for an app opens that app), never inside Focus.
+document.addEventListener('click', e => {
+  const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null; if (!a || e.defaultPrevented) return;
+  let u: URL; try { u = new URL(a.href, location.href); } catch { return; } if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
+  e.preventDefault(); void (u.hostname === APP_URL_HOST ? FocusBlock.launchApp({ pkg: u.pathname.slice(1) }) : FocusBlock.openUrl({ url: u.href })).catch(() => {});
+}, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) replan(0); }); // leaving the app: plan from this moment
 let prefChain: Promise<unknown> = Promise.resolve();
 async function askOnce() { if (shim.data().notifyAsked) return; await shim.chrome.storage.local.set({ notifyAsked: true }); FocusNotify.request().catch(() => {}); }
+let appChain: Promise<unknown> = Promise.resolve();
+w.focusBlock = {
+  apps: phoneApps, suggested: SUGGESTED,
+  label: (key: string) => { const pkg = key.startsWith('app:') ? key.slice(4) : null; return pkg ? (phoneApps().find(a => a.pkg === pkg)?.label ?? pkg) : key; },
+  add: (app: PhoneApp) => (appChain = appChain.then(async () => { if (!validPkg(app.pkg)) throw new Error('That is not an app.'); const list = phoneApps().filter(a => a.pkg !== app.pkg); await shim.chrome.storage.local.set({ phoneApps: [...list, { pkg: app.pkg, label: String(app.label || app.pkg).slice(0, 60) }].sort((a, b) => a.label.localeCompare(b.label)) }); })),
+  /** Like a site, a gated app can be taken off the list only while it is unlocked (or during a break). */
+  remove: (pkg: string) => (appChain = appChain.then(async () => {
+    const L = shim.data(), rb = buildRulebook({ ...C.emptyGateData(), ...(L.gateData as C.GateData) }, phoneApps(), L.notifyPlan as NotifyPlan, Date.now()), a = phoneApps().find(x => x.pkg === pkg);
+    if (a && blockedApp(rb, pkg, Date.now())) throw new Error(`${a.label} is gated right now. Unlock it first (take a quiz from its gate, or wait for a break), then remove it, just as with sites.`);
+    await shim.chrome.storage.local.set({ phoneApps: phoneApps().filter(x => x.pkg !== pkg) });
+  })),
+  installed: () => FocusBlock.listApps().then(r => r.apps).catch(() => [] as PhoneApp[]),
+  status: () => FocusBlock.status().catch(() => ({ enabled: false, running: false, unavailable: true })),
+  openAccessibility: () => FocusBlock.openAccessibility().catch(() => {}), openAppInfo: () => FocusBlock.openAppInfo().catch(() => {}),
+};
 w.focusNotify = {
   prefs: (): NotifyPrefs => readNotifyPrefs(shim.data().phoneNotify),
   // one change after another, each on top of the last, so quick taps never undo each other

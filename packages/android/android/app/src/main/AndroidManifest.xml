@@ -26,6 +26,12 @@
 
         </activity>
 
+        <!-- The site and app gate (Settings > Accessibility > Focus); you turn it on and off. -->
+        <service android:name=".FocusBlockService" android:exported="true" android:label="@string/block_service_label" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/focus_block_service" />
+        </service>
+
         <receiver android:name=".FocusAlarmReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -49,6 +55,11 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lists the apps on the home screen so you can choose which to gate, and opens links in your browser. -->
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+    </queries>
     <!-- Syncing with the Focus desktop app on your Wi-Fi (asked for at pairing on Android 17 and newer). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Scanning the pairing QR code; asked for only when you choose to scan. -->
