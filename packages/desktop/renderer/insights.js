@@ -16,6 +16,15 @@ async function loadInsights(force) {
 function go(delta) { const d = insData.selected; let y = d.year, m = d.month + delta; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } if (delta > 0 && !d.canNext) return; insView = { year: y, month: m }; insDay = null; loadInsights(true); }
 $('mPrev').addEventListener('click', () => go(-1)); $('mNext').addEventListener('click', () => go(1));
 
+// Practice by skill: last six weeks, oldest first; a week shows checked work (against the goal) and active minutes.
+function drawSkillInsights(list) {
+  const card = $('skillInsCard'), box = $('skillIns'); if (!card || !box) return; const shown = list.filter(s => s.weeks.some(w => w.done || w.activeMs) || s.goal); card.hidden = !shown.length; box.replaceChildren();
+  const wk = k => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(k + 'T00:00:00Z'));
+  shown.forEach(s => { const t = E2('table', { className: 'skilltab' }), head = E2('tr', {}, E2('th', { scope: 'col', textContent: 'Week of' }), E2('th', { scope: 'col', textContent: s.goal ? `Checked (goal ${s.goal})` : 'Checked' }), E2('th', { scope: 'col', textContent: 'Active time' }));
+    t.append(E2('caption', { textContent: s.name + (s.streak > 0 ? ` · goal met ${s.streak} week${s.streak === 1 ? '' : 's'} in a row` : '') }), E2('thead', {}, head));
+    const tb = E2('tbody'); s.weeks.slice().reverse().forEach(w => tb.append(E2('tr', {}, E2('td', { textContent: wk(w.week) }), E2('td', {}, E2('span', { className: s.goal && w.done >= s.goal ? 'chip ok' : 'chip', textContent: s.goal ? `${w.done} of ${s.goal}` : String(w.done) })), E2('td', { textContent: `${Math.round(w.activeMs / 60000)} min` }))));
+    t.append(tb); box.append(t); });
+}
 function drawInsights() {
   const d = insData, sel = d.selected;
   const st = $('insStreak'); st.replaceChildren(stat('Current streak', d.streak.hasData ? `${d.streak.current} day${d.streak.current === 1 ? '' : 's'}` : 'No data'), stat('Longest streak', d.streak.hasData ? `${d.streak.longest} day${d.streak.longest === 1 ? '' : 's'}` : 'No data'));
@@ -53,7 +62,8 @@ const swatch = color => { const i = E2('i', { className: 'swatch' }); i.style.ba
 function drawLabs(d) {
   const c = d.challenges, cs = $('chalStats'), ps = $('practiceStats'), p = d.practice;
   if (cs) cs.textContent = c && c.hasData ? `Challenges: ${c.total} set${c.total === 1 ? '' : 's'} completed this month (${c.auto} task${c.auto === 1 ? '' : 's'} auto-checked, ${c.unverified} self-reported and unverified).` : 'Challenges: no data this month.';
-  if (ps) ps.textContent = p && p.hasData ? `${p.sessions} session${p.sessions === 1 ? '' : 's'} (${p.completed} reached 90 minutes), ${p.totalMin} active minutes in selected tools.` : 'No practice sessions recorded this month.';
+  if (ps) ps.textContent = p && p.hasData ? `${p.sessions} session${p.sessions === 1 ? '' : 's'} (${p.completed} reached the time box), ${p.totalMin} active minutes in practice tools, ${p.checked ?? 0} checked lab${p.checked === 1 ? '' : 's'} or exercise${p.checked === 1 ? '' : 's'}.` : 'No practice recorded this month.';
+  drawSkillInsights(d.practiceSkills || []);
 }
 function drawQuiz(d) {
   const box = $('quizDonut'), lg = $('quizLegend'); box.replaceChildren(); lg.replaceChildren(); $('quizNoData').hidden = d.quiz.hasData; if (!d.quiz.hasData) return;

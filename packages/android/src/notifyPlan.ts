@@ -4,13 +4,14 @@
  * - the timer: the current phase and, with Auto-Pomodoro, the phases that follow, simulated with the same core rules the app uses;
  * - an alert when each phase ends;
  * - focus reminders (the desktop's schedule: Monday to Saturday at 8, 11, 14, 17 and 20 h until 60 minutes of focus that day),
- *   material reminders (every two hours from 8 to 20 h once the current material is 2.5 days old), and scheduled sessions.
+ *   material reminders (every two hours from 8 to 20 h once the current material is 2.5 days old), scheduled sessions, and the practice
+ *   reminder (off by default; the same slots, until the weekly practice goals are met, counting checked work only).
  * When the app opens again, replayTransitions() applies the phase changes the alarms stood in for, so app and notifications agree.
  */
 import * as C from '@focus/core';
 
-export interface NotifyPrefs { timer: boolean; alerts: boolean; focusReminders: boolean; materialReminders: boolean; remindersPausedDay: string | null }
-export const defaultNotifyPrefs = (): NotifyPrefs => ({ timer: true, alerts: true, focusReminders: true, materialReminders: true, remindersPausedDay: null });
+export interface NotifyPrefs { timer: boolean; alerts: boolean; focusReminders: boolean; materialReminders: boolean; remindersPausedDay: string | null; practiceReminders: boolean; practicePausedDay: string | null }
+export const defaultNotifyPrefs = (): NotifyPrefs => ({ timer: true, alerts: true, focusReminders: true, materialReminders: true, remindersPausedDay: null, practiceReminders: false, practicePausedDay: null });
 export const readNotifyPrefs = (x: any): NotifyPrefs => ({ ...defaultNotifyPrefs(), ...(x && typeof x === 'object' ? x : {}) });
 export interface Phase { kind: 'focus' | 'break'; start: number; end: number; auto: boolean; title: string }
 export interface Alert { id: string; at: number; channel: 'alerts' | 'reminders'; title: string; body: string }
@@ -86,6 +87,20 @@ function materialReminders(data: C.GateData, now: number, tz?: string): Alert[] 
   return out;
 }
 
+/**
+ * Practice reminder (its own switch on the phone, off by default): at the focus reminder slots, naming the skill furthest behind its weekly goal.
+ * Counts checked work only, as recorded when the plan is made; the plan is made again whenever the app opens or syncs. Never during a focus session.
+ */
+function practiceReminders(data: C.GateData, now: number, phases: Phase[], prefs: NotifyPrefs, tz?: string): Alert[] {
+  const book = C.normalizeBook(data.practiceBook, now), out: Alert[] = [];
+  for (let k = 0; k < 3; k++) for (const h of C.REMINDER_HOURS) {
+    const at = localAt(now, k, h); if (at <= now) continue;
+    const r = C.practiceReminderDecision(book, { now: at, tz, enabled: true, pausedDay: prefs.practicePausedDay, sessionActive: phases.some(p => p.kind === 'focus' && p.start <= at && at < p.end) });
+    if (r.send) out.push({ id: `prac-${C.dayKey(at, tz)}-${h}`, at, channel: 'reminders', title: r.send.title, body: r.send.body });
+  }
+  return out;
+}
+
 /** Scheduled Focus sessions: a notification when each one is due (the app asks whether to start it). */
 function scheduleAlerts(data: C.GateData, now: number, phases: Phase[], tz?: string): Alert[] {
   const out: Alert[] = [];
@@ -105,6 +120,7 @@ export function buildPlan(data: C.GateData, now: number, prefs: NotifyPrefs, tz?
     ...(prefs.alerts ? scheduleAlerts(data, now, phases, tz) : []),
     ...(prefs.focusReminders ? focusReminders(data, now, phases, prefs, tz) : []),
     ...(prefs.materialReminders ? materialReminders(data, now, tz) : []),
+    ...(prefs.practiceReminders ? practiceReminders(data, now, phases, prefs, tz) : []),
   ].filter(a => a.at > now).sort((a, b) => a.at - b.at).slice(0, MAX_ALERTS);
   return { sig: timerSig(data), made: now, phases: prefs.timer ? phases : [], paused: prefs.timer ? paused : null, transitions, alerts };
 }

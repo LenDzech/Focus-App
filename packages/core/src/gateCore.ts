@@ -19,7 +19,7 @@ import { type FocusTimer, idleTimer } from './timer';
 import { type BreakOffer, type BreakState, type BreakTracker } from './breaks';
 import { type SessionRecord } from './history';
 import { type Schedule } from './schedule';
-import { type PracticeRecord } from './practice';
+import { type PracticeRecord } from './practice'; import { type PracticeBook, type PTask, type CheckResult, emptyPracticeBook, normalizeBook, newId, runChecks, isCheckable } from './practiceBook';
 import { type SyncState, canon, mergeSync, toSync } from './sync';
 export type { Interception };
 
@@ -42,7 +42,7 @@ export interface GateData {
   /** Material batches and per question-and-answer state (batches.ts) */
   qstate: Record<string, GroupState>; batches: Record<string, BatchMeta>;
   timer: FocusTimer; timerAt: number; schedulePrompt: SchedulePrompt | null; breaks: BreakTracker; breakOffer: BreakOffer; activeBreak: BreakState;
-  sessions: SessionRecord[]; challengeHistory: ChallengeEvent[]; practiceSessions: PracticeRecord[]; achievements: Record<string, Achievement>; focusSettings: FocusSettings; focusSettingsAt: number; schedules: Schedule[]; schedulesAt: number; fired: Record<string, string>;
+  sessions: SessionRecord[]; challengeHistory: ChallengeEvent[]; practiceSessions: PracticeRecord[]; practiceBook: PracticeBook; achievements: Record<string, Achievement>; focusSettings: FocusSettings; focusSettingsAt: number; schedules: Schedule[]; schedulesAt: number; fired: Record<string, string>;
 }
 export interface FocusSettings { focusMs: number; rewindMs: number; autoPomodoro?: boolean; sound?: SoundSettings }
 /** A milestone the person earned. `seen` becomes true once it has been celebrated (on any device). */
@@ -51,7 +51,7 @@ export interface Achievement { at: number; seen: boolean }
 export interface SchedulePrompt { scheduleId: string; durationMs: number; expiresAt: number }
 export const emptyGateData = (): GateData => ({ sites: [], sitesAt: 0, unlocks: emptyUnlocks(), emergency: emptyEmergency(), interceptions: [], bank: [], deletedQ: {}, materials: emptyMaterials(),
   cooldown: emptyCooldown(), cooldownAt: 0, activeQuiz: null, lastQuiz: [], hardAttempt: 1, quizHistory: [], lastResult: null, quizSettings: defaultQuizSettings(), settingsAt: 0, epoch: 0,
-  qstate: {}, batches: {},
+  qstate: {}, batches: {}, practiceBook: emptyPracticeBook(),
   timer: idleTimer(), timerAt: 0, schedulePrompt: null, breaks: { consecutive: 0 }, breakOffer: null, activeBreak: { until: null }, sessions: [], challengeHistory: [], practiceSessions: [], achievements: {}, focusSettings: { focusMs: DEFAULTS.focusMs, rewindMs: DEFAULTS.rewindMs, autoPomodoro: false, sound: defaultSound() }, focusSettingsAt: 0, schedules: [], schedulesAt: 0, fired: {} });
 /** `extraSites`: gate keys besides the synced site list that may be quizzed and unlocked (the phone's blocked apps, as "app:<package>"). */
 export interface GateEnv { now(): number; commit(): void; focus(): boolean; extraSites?(): string[] }
@@ -281,6 +281,39 @@ export class GateCore {
     const why = this.challengeBlock(); if (why) throw new Error(why); if (!this.d.sites.some(x => x.domain === site)) throw new Error('Choose one of your blocked sites');
     const at = this.now; this.d.unlocks = grantSiteUnlock(this.d.unlocks, site, at, siteUnlockMsOf(this.d.quizSettings));
     this.d.challengeHistory = [...this.d.challengeHistory, { at, site, count: r.count, auto: r.auto, unverified: r.unverified }].slice(-2000); this.env.commit(); return this.d.unlocks.siteUnlocks[site];
+  }
+  // ---- practice by skill (practiceBook.ts) ----
+  /** The practice book, ready to read (with its General skill). */
+  book(): PracticeBook { this.d.practiceBook = normalizeBook(this.d.practiceBook, this.now); return this.d.practiceBook; }
+  /** Changes the book and saves; every changed skill, task or wrap-up must have its `at` set by `fn`. */
+  editBook<T>(fn: (b: PracticeBook, now: number) => T): T { const b = this.book(), r = fn(b, this.now); this.d.practiceBook = b; this.env.commit(); return r; }
+  /** Checks a lab against pasted output; when every check passes it counts as done, once per task. Nothing else makes it count. */
+  checkLab(taskId: string, outputs: Record<string, string>): { results: CheckResult[]; pass: boolean; newlyDone: string | null } {
+    return this.editBook((b, now) => {
+      const t = b.tasks.find(x => x.id === taskId && !x.deleted); if (!t) throw new Error('That task is gone.'); if (!t.checks.length) throw new Error('This lab has no checks yet. Add checks to count it.');
+      const results = runChecks(t, outputs), pass = results.every(r => r.pass); t.lastRun = { at: now, passed: results.filter(r => r.pass).length, total: results.length, how: 'checks' }; t.at = now;
+      return { results, pass, newlyDone: pass ? this.markDone(b, t, 'checks', now) : null };
+    });
+  }
+  /** Records a code exercise's test run (graded on the computer); all tests passing counts it as done, once per task. */
+  recordTests(taskId: string, passed: number, total: number): { newlyDone: string | null } {
+    return this.editBook((b, now) => {
+      const t = b.tasks.find(x => x.id === taskId && !x.deleted); if (!t?.code) throw new Error('That exercise has no tests.');
+      t.lastRun = { at: now, passed, total, how: 'tests' }; t.at = now; return { newlyDone: total > 0 && passed === total ? this.markDone(b, t, 'tests', now) : null };
+    });
+  }
+  private markDone(b: PracticeBook, t: PTask, how: 'checks' | 'tests', now: number): string | null {
+    if (!isCheckable(t) || t.doneAt !== null || b.done.some(d => d.taskId === t.id)) return null;
+    const id = newId('d', now); b.done.push({ id, skillId: t.skillId, taskId: t.id, at: now, how }); t.doneAt = now; return id;
+  }
+  /** Optional (off by default): a checked lab or exercise earns one site unlock, as a passed quiz would. */
+  practiceUnlock(doneId: string, site: string) {
+    return this.editBook((b, now) => {
+      if (!b.settings.unlockOnChecked) throw new Error('Practice unlocks are turned off.');
+      const d = b.done.find(x => x.id === doneId); if (!d) throw new Error('That checked work is not recorded.'); if (d.unlockUsed) throw new Error('That checked work already earned its unlock.');
+      if (!this.listed(site)) throw new Error('Choose one of your blocked sites');
+      this.d.unlocks = grantSiteUnlock(this.d.unlocks, site, now, siteUnlockMsOf(this.d.quizSettings)); d.unlockUsed = true; return true;
+    });
   }
   recordPractice(rec: PracticeRecord) { if (!this.d.practiceSessions.some(p => p.id === rec.id)) { this.d.practiceSessions = [...this.d.practiceSessions, rec].slice(-2000); this.env.commit(); } }
   // ---- emergency bypass ----

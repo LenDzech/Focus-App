@@ -18,7 +18,7 @@
 - **Focus sessions** with a wall-clock timer shared by the desktop app, a floating timer, the extension popup and an in-page countdown in the browser. Includes breaks, schedules that ask before starting, and an optional "Still there?" check on long sessions.
 - **A website gate.** Chosen sites stay blocked, and you unlock one by passing a quiz on your own study material or by completing challenges. Removing a site or turning off its subdomains goes through the same gate.
 - **Study tools.** Questions come from your files (PDF, Word, text, code, images with on-device OCR) or from typed topics. You can enter them by hand, import quiz JSON, or generate drafts with an AI you choose, after giving consent each time. Each material is worked through until every question has been answered correctly: correct answers rest for 60 hours, missed ones come back first, and a failed quiz retakes the material. New material waits its turn.
-- **Challenges and practice sessions** (coding, maths, networking labs), graded on your computer.
+- **Challenges and practice by skill** (coding, maths, networking labs), graded on your computer: labs are checked against pasted device output and exercises against tests, and only checked work counts toward weekly goals.
 - **Insights and streaks** derived only from recorded sessions. They show activity, never "productivity".
 - **Gentle focus reminders.** At most five a day, Monday to Saturday, and only until you have recorded 60 minutes.
 - **An emergency bypass**, kept in desktop Settings behind a typed reason, a five-minute wait and an explicit confirmation.

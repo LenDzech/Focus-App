@@ -98,6 +98,16 @@ w.focusNotify = {
   request: () => FocusNotify.request().catch(() => ({ granted: false, exact: false, unavailable: true })),
   today: () => C.dayKey(Date.now(), tz),
 };
+/** Practice from the computer, read-only on the phone (web/practice.js). */
+w.focusPractice = {
+  view() {
+    const now = Date.now(), b = C.normalizeBook((shim.data().gateData as C.GateData | undefined)?.practiceBook, now);
+    const skills = b.skills.filter(k => !k.deleted && !k.archived).map(k => ({ id: k.id, name: k.name, goal: k.weeklyGoal, nextGoal: k.nextGoal, done: C.doneInWeek(b, k.id, now, tz), streak: k.weeklyGoal ? C.goalStreak(b, k.id, now, tz) : 0,
+      tasks: C.liveTasks(b, k.id).map(t => ({ title: t.title, doneAt: t.doneAt, lastRun: t.lastRun, checkable: C.isCheckable(t) })) }));
+    const done = b.done.slice().sort((x, y) => y.at - x.at).slice(0, 10).map(d => ({ at: d.at, task: b.tasks.find(t => t.id === d.taskId)?.title ?? 'Removed task', skill: b.skills.find(k => k.id === d.skillId)?.name ?? '' }));
+    return { skills, done };
+  },
+};
 document.addEventListener('visibilitychange', () => { if (document.hidden) void shim.flush(); });
 // Coming back to the app: if the desktop link is down, try again at once rather than at the next half-minute retry.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shim.data()[KEY]) void shim.chrome.alarms.get('reconnect').then((a: any) => { if (a) shim.chrome.alarms.create('reconnect', { when: Date.now() }); }); });

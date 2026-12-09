@@ -1,9 +1,9 @@
 import type { GateData } from './gateCore';
-import { mergeBatchState } from './batches';
+import { mergeBatchState } from './batches'; import { mergePracticeBook } from './practiceBook';
 import { pruneReplaced } from './unlocks';
 export type SyncState = Omit<GateData, 'activeQuiz'>;
 /** Explicit list: the desktop app keeps extra fields (timer, sessions, settings) on the same object and they must never be synced. */
-export const SYNC_KEYS = ['sites', 'sitesAt', 'unlocks', 'emergency', 'interceptions', 'bank', 'deletedQ', 'materials', 'cooldown', 'cooldownAt', 'lastQuiz', 'hardAttempt', 'quizHistory', 'lastResult', 'quizSettings', 'settingsAt', 'epoch', 'timer', 'timerAt', 'schedulePrompt', 'breaks', 'breakOffer', 'activeBreak', 'sessions', 'challengeHistory', 'practiceSessions', 'achievements', 'focusSettings', 'focusSettingsAt', 'schedules', 'schedulesAt', 'fired', 'qstate', 'batches'] as const;
+export const SYNC_KEYS = ['sites', 'sitesAt', 'unlocks', 'emergency', 'interceptions', 'bank', 'deletedQ', 'materials', 'cooldown', 'cooldownAt', 'lastQuiz', 'hardAttempt', 'quizHistory', 'lastResult', 'quizSettings', 'settingsAt', 'epoch', 'timer', 'timerAt', 'schedulePrompt', 'breaks', 'breakOffer', 'activeBreak', 'sessions', 'challengeHistory', 'practiceSessions', 'achievements', 'focusSettings', 'focusSettingsAt', 'schedules', 'schedulesAt', 'fired', 'qstate', 'batches', 'practiceBook'] as const;
 export const toSync = (d: GateData): SyncState => JSON.parse(JSON.stringify(Object.fromEntries(SYNC_KEYS.map(k => [k, d[k]]))));
 const sortObj = (o: any): any => Array.isArray(o) ? o.map(sortObj) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, sortObj(o[k])])) : o;
 /** Order-independent fingerprint used to detect "nothing changed" and stop sync echoes. */
@@ -56,7 +56,7 @@ export function mergeSync(a: SyncState, b: SyncState, now: number): SyncState {
     sessions: uniq([...a.sessions, ...b.sessions], x => x.id).sort((x, y) => x.startedAt - y.startedAt).slice(-5000),
     challengeHistory: uniq([...(a.challengeHistory ?? []), ...(b.challengeHistory ?? [])], x => `${x.at}|${x.site}`).sort((x, y) => x.at - y.at).slice(-2000), practiceSessions: uniq([...(a.practiceSessions ?? []), ...(b.practiceSessions ?? [])], x => x.id).sort((x, y) => x.startedAt - y.startedAt).slice(-2000),
     achievements: mergeAch(a.achievements ?? {}, b.achievements ?? {}), focusSettings: fp.focusSettings, focusSettingsAt: Math.max(a.focusSettingsAt, b.focusSettingsAt), schedules: scp.schedules, schedulesAt: Math.max(a.schedulesAt, b.schedulesAt), fired,
-    ...mergeBatchState(a, b),
+    ...mergeBatchState(a, b), practiceBook: mergePracticeBook(a.practiceBook, b.practiceBook),
   };
 }
 /** Native messaging allows ~1 MB from the app to the browser; drop the least important data first. */

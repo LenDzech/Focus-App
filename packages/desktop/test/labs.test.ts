@@ -138,11 +138,11 @@ describe('practice sessions (service)', () => {
     p.svc.start(); p.svc.s.session!.accumulatedMs = 90 * C.MIN - 2000; await run(p, 3); expect(p.core.d.practiceSessions[1]).toMatchObject({ completed: true, activeMs: 90 * C.MIN }); expect(p.svc.view().session).toBeNull(); expect(p.core.d.unlocks.siteUnlocks).toEqual({}); expect(p.core.d.sessions).toHaveLength(0);
   });
   it('refuses to start where the front window cannot be seen (Wayland) or with nothing selected; a running session survives a restart', async () => {
-    expect(() => pr({ supported: false }).svc.start()).toThrow(/Wayland/); const p = pr(); for (const t of p.svc.s.tools) p.svc.toggleTool(t.id, false); expect(() => p.svc.start()).toThrow(/Select at least one tool/);
+    expect(() => pr({ supported: false }).svc.start()).toThrow(/Wayland/); const p = pr(); for (const t of p.svc.s.tools) p.svc.toggleTool(t.id, false); expect(() => p.svc.start()).toThrow(/Choose at least one tool for General/);
     const q = pr(); q.svc.start(); await run(q, 15); const again = new PracticeService({ store: new FileStore(path.join(q.dir, 'p.json')), core: q.core, probe: { activeWindow: async () => null, idleMs: () => 0, support: () => ({ supported: true, reason: '' }) } }); expect(again.s.session).not.toBeNull(); expect(again.s.tools).toHaveLength(3);
   });
   it('custom apps and websites can be added and removed; presets only switched off; websites match through the browser report and only while a session runs', async () => {
-    const p = pr(); p.svc.addTool({ kind: 'app', name: 'Wireshark', process: 'wireshark' }); p.svc.addTool({ kind: 'website', name: 'Netacad', host: 'netacad.com' }); expect(() => p.svc.removeTool('vscode')).toThrow(/switched off/); expect(p.svc.trackedHosts()).toEqual([]);
+    const p = pr(); p.svc.addTool({ kind: 'app', name: 'Wireshark', process: 'wireshark' }); p.svc.addTool({ kind: 'website', name: 'Netacad', host: 'netacad.com', skillId: 'general' }); expect(() => p.svc.removeTool('vscode')).toThrow(/switched off/); expect(p.svc.trackedHosts()).toEqual([]);
     p.svc.toggleTool('vscode', false); p.svc.start(); expect(p.svc.trackedHosts()).toEqual(['netacad.com']); p.win.cur = { process: 'chrome', title: 'Netacad - Course' }; p.svc.reportTab('www.netacad.com'); await run(p, 20); expect(p.svc.view().session).toMatchObject({ activeMs: 20_000, current: 'Netacad' });
     p.svc.reportTab(null); await run(p, 10); expect(p.svc.view().session!.paused).toBe('outside'); p.svc.removeTool('u_app_wireshark'); expect(p.svc.view().tools.some(t => t.name === 'Wireshark')).toBe(false); expect(emptyPractice().tools).toHaveLength(3);
     p.svc.stop(); expect(p.svc.trackedHosts()).toEqual([]);

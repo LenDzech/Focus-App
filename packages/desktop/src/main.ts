@@ -1,12 +1,12 @@
 import { createRequire } from 'node:module';
 import * as C from '@focus/core';
-import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, nativeTheme, screen, powerMonitor, Notification, dialog, safeStorage, desktopCapturer } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, nativeTheme, screen, powerMonitor, Notification, dialog, safeStorage, desktopCapturer, clipboard } from 'electron';
 import { ScreenCheckService } from './screenCheckService';
 import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
 import { StudyService, FileBlobs, emptyStudy, type SecretStore } from './study'; import { handleStudyAction } from './studyActions'; import { createOcr } from './ocr'; import { ChallengeService } from './challengeService'; import { PracticeService, emptyPractice } from './practiceService'; import { getActiveWindow, activeWindowSupport, stopActiveWindowWatcher } from './activeWindow';
 import * as http from 'node:http';
 import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, miniBounds, WIDGET_MIN, WIDGET_MINI } from './bounds';
-import { detectCompat, fullCompat } from './compat'; import { findPython } from './codeRunner'; import { startHostLink, type HostLink } from './hostLink'; import { startPhoneLink, type PhoneLink } from './phoneLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
+import { detectCompat, fullCompat } from './compat'; import { findPython, runCode } from './codeRunner'; import { startHostLink, type HostLink } from './hostLink'; import { startPhoneLink, type PhoneLink } from './phoneLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
 
 // Wayland: GNOME ignores always-on-top from native Wayland windows, so run through XWayland (to be verified on real Ubuntu).
 if (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || process.env.WAYLAND_DISPLAY)) app.commandLine.appendSwitch('ozone-platform', 'x11');
@@ -88,6 +88,11 @@ function showMaterialReminder(m: { title: string; body: string }) {
   if (!Notification.isSupported()) return; const n = new Notification({ title: m.title, body: m.body, silent: false });
   n.on('click', () => { showMain(); const w = main!.webContents, go = () => w.send('focus:open', { view: 'quiz' }); if (w.isLoading()) w.once('did-finish-load', go); else go(); }); n.show();
 }
+/** Practice reminder (Settings > Practice reminder, off by default): opens the Practice tab. */
+function showPracticeReminder(m: { title: string; body: string }) {
+  if (!Notification.isSupported()) return; const n = new Notification({ title: m.title, body: m.body, silent: false });
+  n.on('click', () => { showMain(); const w = main!.webContents, go = () => w.send('focus:open', { view: 'practice' }); if (w.isLoading()) w.once('did-finish-load', go); else go(); }); n.show();
+}
 function showReminder(m: C.ReminderMessage) {
   if (!Notification.isSupported()) return; const n = new Notification(reminderNotification(m).options);
   n.on('click', () => showMain()); n.show();
@@ -144,6 +149,7 @@ app.whenReady().then(() => {
   void activeWindowSupport().then(r => { practiceSupport = r; });
   // Under the headless check there is no window manager or real input, so the probes are simulated there (FOCUS_SMOKE_DIR only).
   practice = new PracticeService({ store: new FileStore(path.join(app.getPath('userData'), 'practice.json')), core: engine.core, onChange: () => engine.ping(),
+    runCode: (spec, code) => runCode(spec, code, { timeoutMs: 8000 }), ai: { info: () => study.aiInfo(), ask: (w, k, sys, u, c) => study.askForPractice(w, k, sys, u, c) },
     probe: { activeWindow: () => (process.env.FOCUS_SMOKE_DIR ? Promise.resolve(smokeWin) : getActiveWindow()), idleMs: () => (process.env.FOCUS_SMOKE_DIR ? 1000 : powerMonitor.getSystemIdleTime() * 1000), support: () => practiceSupport } });
   // Optional screen checks: the capture stays in memory, is read by the local OCR, and is wiped right after. Nothing is written to disk.
   const screenSupport = (): { supported: boolean; reason: string } => process.env.FOCUS_SMOKE_DIR ? { supported: true, reason: 'Simulated for this check.' }
@@ -164,7 +170,7 @@ app.whenReady().then(() => {
   createMain(process.argv.includes('--hidden'));
   engine.subscribe(() => { broadcast(); buildTrayMenu(); });
   const idleOk = detectCompat(process.platform, process.env).find(i => i.id === 'idleDetection')?.status === 'ok'; engine.idleSupported = idleOk;
-  let beat = 0; setInterval(() => { void practice.tick(); void screenChecks.tick(); if (++beat % 5 === 0) challenges.readiness(); engine.tick(); if (!process.env.FOCUS_SMOKE_DIR) { const rm = engine.reminderTick(); if (rm) showReminder(rm.message); const br = engine.batchReminderTick(); if (br) showMaterialReminder(br); } if (!process.env.FOCUS_SMOKE_DIR) engine.reportIdle(idleOk ? powerMonitor.getSystemIdleTime() * 1000 : null); broadcast(); }, 1000);
+  let beat = 0; setInterval(() => { void practice.tick(); void screenChecks.tick(); if (++beat % 5 === 0) challenges.readiness(); engine.tick(); if (!process.env.FOCUS_SMOKE_DIR) { const rm = engine.reminderTick(); if (rm) showReminder(rm.message); const br = engine.batchReminderTick(); if (br) showMaterialReminder(br); const pr = practice.reminderTick(engine.focus.active); if (pr) showPracticeReminder(pr); } if (!process.env.FOCUS_SMOKE_DIR) engine.reportIdle(idleOk ? powerMonitor.getSystemIdleTime() * 1000 : null); broadcast(); }, 1000);
   ipcMain.handle('focus:state', () => engine.snapshot());
   ipcMain.handle('focus:compat', () => fullCompat({ platform: process.platform, env: process.env, frontWindow: () => activeWindowSupport(), screen: screenSupport,
     ocrData: () => { try { return fs.existsSync(createRequire(path.join(__dirname, 'x.js')).resolve('@tesseract.js-data/eng/4.0.0/eng.traineddata.gz')); } catch { return false; } }, python: findPython,
@@ -179,6 +185,12 @@ app.whenReady().then(() => {
     if (name === 'studyPickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Choose study material', properties: ['openFile'], filters: [{ name: 'Study material', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'py', 'js', 'ts', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'sh', 'sql', 'html', 'css', 'json', 'yaml', 'yml', 'xml'] }, { name: 'All files', extensions: ['*'] }] });
       return r.canceled ? { ok: true, value: null } : handleStudyAction(study, 'studyAddFile', { path: r.filePaths[0] }); })();
     const extra = { sc: screenChecks, ch: challenges, pr: practice, wipeApp: () => engine.core.resetAll(), wipePractice: () => { screenChecks.reset(); practice.s = emptyPractice(); fs.rmSync(path.join(app.getPath('userData'), 'practice.json'), { force: true }); stopActiveWindowWatcher(); } };
+    if (name === 'copyText') { clipboard.writeText(String(arg ?? '').slice(0, 200_000)); return { ok: true }; }
+    // Practice task packs: saved and opened through the system dialogs; nothing is read without the person choosing the file
+    if (name === 'practiceExportFile') return (async () => { try { const x = practice.exportTasks(arg); const r = await dialog.showSaveDialog(main!, { title: 'Export tasks', defaultPath: path.join(app.getPath('documents'), x.name), filters: [{ name: 'Focus task pack', extensions: ['json'] }] });
+      if (r.canceled || !r.filePath) return { ok: true, value: null }; fs.writeFileSync(r.filePath, x.text); return { ok: true, value: path.basename(r.filePath) }; } catch (e: any) { return { ok: false, error: e.message }; } })();
+    if (name === 'practiceImportFile') return (async () => { try { const r = await dialog.showOpenDialog(main!, { title: 'Import tasks', properties: ['openFile'], filters: [{ name: 'Focus task pack', extensions: ['json'] }] }); if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+      if (fs.statSync(r.filePaths[0]).size > 2_000_000) return { ok: false, error: 'That file is too large for a task pack.' }; return { ok: true, value: practice.importTasks(arg, fs.readFileSync(r.filePaths[0], 'utf8')) }; } catch (e: any) { return { ok: false, error: e.message }; } })();
     if (name === 'challengePickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Attach your work (optional)', properties: ['openFile'] }); return { ok: true, value: r.canceled ? null : r.filePaths[0] }; })();
     if (name === 'deleteAllData' || /^(study|draft|ai|challenge|practice|screen)/.test(name)) return handleStudyAction(study, name, arg, extra).then(r => { if (r?.ok) challenges.readiness(); return r ?? { ok: false, error: 'Unknown action' }; });
     const r = handleAction(engine, name, arg);
@@ -312,9 +324,21 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
       await fill('Explain the root bridge', 'The switches compare bridge IDs and the one with the lowest priority, then the lowest MAC address, becomes the root bridge.'); await wait(1800);
       L.unlocked = Object.keys(engine.core.d.unlocks.siteUnlocks); L.history = engine.core.d.challengeHistory.map(h => `${h.count}:${h.auto}auto:${h.unverified}unverified`); L.runCleared = !challenges.view().run; await shot('lab-done');
       practiceSupport = { supported: true, reason: 'Simulated for this check (no window manager here).' }; await js("document.getElementById('tab-practice').click()"); await wait(1200); await shot('practice-idle');
-      L.axePractice = await js(axeSrc + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id))'); await click('#prStart'); await wait(3600); L.counting = await js("document.getElementById('prState').textContent");
+      L.axePractice = await js(axeSrc + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id))'); L.skillOptions = await js("[...document.querySelectorAll('#prSkill option')].map(o => o.textContent)");
+      await click('#prStart'); await wait(3600); L.counting = await js("document.getElementById('prState').textContent");
       smokeWin = { process: 'slack', title: 'chat' }; await wait(2500); L.outside = await js("document.getElementById('prState').textContent"); smokeWin = { process: 'gns3', title: 'GNS3' }; await wait(2300); await shot('practice-running'); L.perTool = practice.view().session?.perTool.map(t => t.name);
-      await js("document.querySelector('#prTools input').focus()"); await wait(2500); L.focusKeptPractice = await js("document.activeElement.getAttribute('aria-label')"); await click('#prStop'); await wait(900); L.practiceRecorded = engine.core.d.practiceSessions.length;
+      await click('#prStop'); await wait(900); L.practiceRecorded = engine.core.d.practiceSessions.length; L.wrapShown = await js("!document.getElementById('prWrapCard').hidden");
+      await js("document.getElementById('prWrapDid').value = 'Warm-up'; document.getElementById('prWrapNext').value = 'VLAN lab'"); await click('#prWrapSave'); await wait(900);
+      L.wrapSaved = practice.view().wraps[0]; L.nextGoal = await js("document.getElementById('prGoal').value");
+      // a starter pack lab: checked only when every check passes on pasted output, through the real UI
+      await click('#prPacks button'); await wait(1200); L.packTasks = await js("[...document.querySelectorAll('#prTasks strong')].map(x => x.textContent)"); await click('#prTasks button', 'Open'); await wait(900);
+      const VL = 'VLAN Name                             Status    Ports\n---- -------------------------------- --------- -------------------------------\n1    default                          active    Gi0/1, Gi0/2\n10   Sales                            active    Fa0/1, Fa0/2\n20   IT                               active    Fa0/3, Fa0/4';
+      const PING = 'Pinging 192.168.10.12 with 32 bytes of data:\nReply from 192.168.10.12: bytes=32 time<1ms TTL=128\n\nPing statistics for 192.168.10.12:\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),';
+      const fillOut = (i: number, v: string) => js(`(() => { const t = document.querySelectorAll('#prTasks .ptask textarea.out')[${i}]; t.focus(); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input')); })()`);
+      await fillOut(0, VL.replace('IT  ', 'HR  ')); await fillOut(1, PING); await wait(2500); L.focusKeptPractice = await js("document.activeElement.getAttribute('aria-label')");
+      await click('#prTasks button', 'Check now'); await wait(1200); L.firstCheck = await js("[...document.querySelectorAll('#prTasks .ptask [role=status] .chip')].map(c => c.textContent)"); L.doneAfterFail = engine.core.d.practiceBook.done.length;
+      await fillOut(0, VL); await click('#prTasks button', 'Check now'); await wait(1200); L.secondCheck = await js("document.querySelector('#prTasks .ptask [role=status] .chip').textContent"); L.doneAfterPass = engine.core.d.practiceBook.done.length;
+      L.decidingLine = await js("(document.querySelector('#prTasks .ptask code.decide') || {}).textContent"); await shot('practice-checked'); L.axePracticeChecked = await js(axeSrc + ';axe.run(document,{resultTypes:["violations"]}).then(r => r.violations.map(v => v.id))');
       L.practiceNeverUnlocks = Object.keys(engine.core.d.unlocks.siteUnlocks).length === L.unlocked.length; L.streakUnaffected = engine.core.d.sessions.filter(x => x.outcome === 'completed').length;
     } catch (e: any) { L.error = String(e.message).slice(0, 400); }
     (globalThis as any).__mock?.close(); fs.writeFileSync(path.join(dir, 'partial.json'), JSON.stringify(out, null, 1));
@@ -447,7 +471,7 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
   // The run checks its own key results, so a broken screen fails loudly instead of only being recorded.
   const must: [string, boolean][] = [
     ['Phone sync: pairing shows a working QR code and the code, listens only while pairing, and Cancel stops it', !!out.phone && out.phone.listeningBefore === false && out.phone.qr.w > 100 && out.phone.qr.shown && /^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/.test(out.phone.code) && /expires in \d+:\d\d/.test(out.phone.when) && out.phone.listening === true && out.phone.after.box === true && out.phone.after.listening === false && Array.isArray(out.phone.axe) && out.phone.axe.length === 0],
-    ['Settings: General first and open; the other sections alphabetical, folded at start, one open at a time', !!out.setLook && JSON.stringify(out.setLook.order) === JSON.stringify(['General', 'Appearance', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Sounds', '"Still there?" for auto-Pomodoro']) && out.setLook.openAtStart.length === 0 && out.setLook.generalShown && out.setLook.soundFolded && JSON.stringify(out.setLook.afterSound) === '["Sounds"]' && out.setLook.soundShown && JSON.stringify(out.setLook.afterAp) === '["Appearance"]' && out.setLook.afterClose.length === 0],
+    ['Settings: General first and open; the other sections alphabetical, folded at start, one open at a time', !!out.setLook && JSON.stringify(out.setLook.order) === JSON.stringify(['General', 'Appearance', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Practice reminder', 'Sounds', '"Still there?" for auto-Pomodoro']) && out.setLook.openAtStart.length === 0 && out.setLook.generalShown && out.setLook.soundFolded && JSON.stringify(out.setLook.afterSound) === '["Sounds"]' && out.setLook.soundShown && JSON.stringify(out.setLook.afterAp) === '["Appearance"]' && out.setLook.afterClose.length === 0],
     ['Appearance: Soft Neumorphic is kept as the current choice; labels are Soft Neumorphic, Skeuomorphic Glass, Citrus & Indigo, Soft Blush, Calm, Bold', !!out.setLook && out.setLook.softChecked === 'soft' && ['soft=Soft Neumorphic', 'glass=Skeuomorphic Glass', 'glassBlend=Glass, pink and blue', 'default=Citrus & Indigo', 'indigo=Indigo Blue', 'blush=Soft Blush', 'calm=Calm', 'bold=Bold'].every(l => out.setLook.labels.includes(l))],
     ['Skeuomorphic Glass applies to the app and is saved; the floating timer keeps its solid look', !!out.setLook && out.setLook.glass.saved === 'glass' && out.setLook.glass.root === 'glass' && /blur/.test(out.setLook.glass.blur) && /blur/.test(out.setLook.glass.side) && !!out.setLook.widget && out.setLook.widget.finish === 'glass' && out.setLook.widget.blur === 'none' && out.setLook.blendSaved === 'glassBlend' && out.setLook.blendTint >= 2 && out.setLook.softBack.finish === 'soft' && out.setLook.softBack.blur === 'none'],
     ['Soft Blush: pastel controls in Calm and Bold, Deep Pink only as Bold highlights', !!out.setLook && out.setLook.blushCalm.saved === 'blush' && out.setLook.blushCalm.accent === '#F7C2D1' && out.setLook.blushCalm.focus === '#B8457A' && out.setLook.blushBold.accent === '#F7C2D1' && out.setLook.blushBold.focus === '#F53DBE' && out.setLook.blushBold.g3 === '#F53DBE'],
@@ -476,6 +500,8 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
     ['no script errors or policy violations in any window', pageErrors.length === 0], ['no accessibility violations in the prompt windows', Array.isArray(out.axePrompt) && out.axePrompt.length === 0 && Array.isArray(out.axeConfirm) && out.axeConfirm.length === 0], ['no accessibility violations', Object.values(out.axe ?? {}).every((v: any) => v.length === 0) && (out.axeWidget ?? []).length === 0],
     ['the "Still there?" countdown ticks', Number(out.promptTextLater) < Number(out.promptText)], ['an unanswered prompt stops the session', out.stoppedWhenUnanswered === true],
     ['a scheduled session waits for confirmation', out.confirmShown === true && out.startedBeforeConfirm === false && out.startedAfterConfirm === true],
+    ['Practice: a session counts active time only in the skill\'s tools, pauses outside them, and ends with a wrap-up whose "What\'s next" becomes the next goal', !!out.lab && JSON.stringify(out.lab.skillOptions) === '["General"]' && /^Counting/.test(out.lab.counting) && /^Paused: the front window/.test(out.lab.outside) && out.lab.practiceRecorded === 1 && out.lab.wrapShown === true && out.lab.wrapSaved?.next === 'VLAN lab' && out.lab.nextGoal === 'VLAN lab' && Array.isArray(out.lab.axePractice) && out.lab.axePractice.length === 0],
+    ['Practice: a starter-pack lab counts only when every check passes on pasted output, shows pass or fail with the deciding line, and keeps typing focus', !!out.lab && out.lab.packTasks?.length === 5 && out.lab.doneAfterFail === 0 && out.lab.firstCheck?.[0] === 'Not all checks passed' && out.lab.firstCheck.includes('Fail') && out.lab.secondCheck === 'All checks passed' && out.lab.doneAfterPass === 1 && /^10\s+Sales/.test(out.lab.decidingLine || '') && /^Output of /.test(out.lab.focusKeptPractice || '') && Array.isArray(out.lab.axePracticeChecked) && out.lab.axePracticeChecked.length === 0 && out.lab.practiceNeverUnlocks === true],
     ['generated questions can be activated', out.bankGrew === 20], ['challenges unlock only the requested site', JSON.stringify(out.lab?.unlocked) === '["youtube.com"]'],
     ['screen checks leave no image on disk', out.screen?.imageFilesOnDisk === 0], ['screen checks end with their session', out.screen?.endedWithSession === true], ['keyboard focus survives refreshes', Object.values(out.focusKept ?? {}).every(Boolean)],
   ];

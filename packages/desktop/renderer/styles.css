@@ -535,3 +535,15 @@ details.setsec[open] > .setbody { margin-top: var(--s4); }
 .pairbox p { margin: 0; } .pairqr { width: 220px; height: 220px; background: #fff; border-radius: 12px; padding: 6px; image-rendering: pixelated; }
 .paircode { font: 700 20px/1.2 var(--mono); letter-spacing: .06em; user-select: all; }
 #phoneList li { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; } #phoneList li .btn { margin-left: auto; }
+/* Practice: task panels, checks and their results */
+.ptask { border: 1px solid var(--field-edge); border-radius: var(--r-inner); padding: var(--s3) var(--s4); margin-top: var(--s3); background: var(--field); }
+.ptask h3 { margin: 0 0 var(--s2); } .ptask .notes { white-space: pre-wrap; margin: 0 0 var(--s2); }
+.ptask .ck { margin: var(--s3) 0; } .ptask .ck code, .decide { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.decide { display: block; white-space: pre-wrap; color: var(--ink2); margin: 2px 0 0 var(--s4); }
+.ptask textarea.out, .ptask textarea.code { width: 100%; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+ul.ckres { list-style: none; padding: 0; margin: var(--s2) 0; } ul.ckres li { margin: 2px 0; }
+.steps { list-style: none; padding: 0; margin: 0 0 var(--s2); } .steps li { margin: 2px 0; }
+.skrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; } .skrow.sel { font-weight: 700; }
+.ptools { display: flex; flex-wrap: wrap; gap: var(--s3); margin: var(--s2) 0; }
+table.skilltab { width: 100%; border-collapse: collapse; margin: 0 0 var(--s4); font-size: 13.5px; } table.skilltab caption { text-align: left; font-weight: 700; margin-bottom: var(--s2); }
+table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(--s2); border-bottom: 1px solid var(--field-edge); }

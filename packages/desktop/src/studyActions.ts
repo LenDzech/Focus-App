@@ -29,8 +29,22 @@ export async function handleStudyAction(s: StudyService, name: string, a: any, e
       case 'screenEnable': extra.sc!.enable({ kind: a.kind === 'practice' ? 'practice' : 'focus', materialId: a.materialId || undefined, words: typeof a.words === 'string' ? a.words : '', intervalMin: Number(a.intervalMin) || undefined }); return { ok: true };
       case 'screenDisable': extra.sc!.disable(); return { ok: true }; case 'screenReview': extra.sc!.review(a.id, a.correction ?? null); return { ok: true }; case 'screenClear': extra.sc!.clearFlags(); return { ok: true };
       // ---- practice sessions (never an unlock route) ----
-      case 'practiceState': return extra.pr ? { ok: true, value: extra.pr.view() } : null; case 'practiceStart': extra.pr!.start(); return { ok: true }; case 'practiceStop': extra.pr!.stop(); return { ok: true };
+      case 'practiceState': return extra.pr ? { ok: true, value: extra.pr.view() } : null;
+      case 'practiceInsights': return { ok: true, value: extra.pr!.insights() };
+      case 'practiceStart': extra.pr!.start(a ?? {}); return { ok: true }; case 'practiceStop': extra.pr!.stop(); return { ok: true };
+      case 'practiceWrapSave': extra.pr!.saveWrap(a ?? {}); return { ok: true }; case 'practiceWrapSkip': extra.pr!.skipWrap(); return { ok: true };
       case 'practiceToolToggle': extra.pr!.toggleTool(a.id, !!a.selected); return { ok: true }; case 'practiceToolAdd': return { ok: true, value: extra.pr!.addTool(a) }; case 'practiceToolRemove': extra.pr!.removeTool(a); return { ok: true };
+      case 'practiceSkillTool': extra.pr!.skillTool(a.skillId, a.toolId, !!a.on); return { ok: true };
+      case 'practiceSkillAdd': return { ok: true, value: extra.pr!.addSkill(a ?? {}) }; case 'practiceSkillUpdate': extra.pr!.updateSkill(a.id, a); return { ok: true }; case 'practiceSkillDelete': extra.pr!.deleteSkill(a); return { ok: true };
+      case 'practiceTaskAdd': return { ok: true, value: extra.pr!.addTask(a.skillId, a.task ?? {}) }; case 'practiceTaskUpdate': extra.pr!.updateTask(a.id, a.task ?? {}); return { ok: true };
+      case 'practiceTaskDelete': extra.pr!.deleteTask(a); return { ok: true }; case 'practiceTaskMove': extra.pr!.moveTask(a.id, Number(a.dir)); return { ok: true }; case 'practiceTaskStep': extra.pr!.tickStep(a.id, Number(a.index), !!a.ticked); return { ok: true };
+      case 'practiceParse': return { ok: true, value: extra.pr!.parse(a) }; case 'practicePrompt': return { ok: true, value: extra.pr!.chatbotPrompt(a) };
+      case 'practiceExport': return { ok: true, value: extra.pr!.exportTasks(a) }; case 'practiceImport': return { ok: true, value: extra.pr!.importTasks(a.skillId, a.text) }; case 'practicePack': return { ok: true, value: extra.pr!.addPack(a) };
+      case 'practiceCheck': return { ok: true, value: extra.pr!.checkLab(a.id, a.outputs ?? {}) }; case 'practiceRunTests': return { ok: true, value: await extra.pr!.runTests(a.id, a.code) };
+      case 'practiceUnlock': extra.pr!.unlock(a.doneId, a.site); return { ok: true }; case 'practiceBookSettings': extra.pr!.setBookSettings(a ?? {}); return { ok: true };
+      case 'practiceReminder': extra.pr!.setReminder(!!a); return { ok: true }; case 'practiceReminderPause': extra.pr!.pauseReminderToday(!!a); return { ok: true };
+      case 'practiceSuggest': return { ok: true, value: await extra.pr!.suggest(a.skillId, { count: a.count, consent: a.consent }) };
+      case 'practiceSuggestAccept': return { ok: true, value: extra.pr!.acceptSuggested(a) }; case 'practiceSuggestDiscard': extra.pr!.discardSuggested(); return { ok: true };
       default: return null;
     }
   } catch (e: any) { return { ok: false, error: e.message }; }

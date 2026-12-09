@@ -13,7 +13,7 @@ export * from './sha256'; export * from './gateCore'; export * from './sync'; ex
 export * from './schedule'; export * from './idleGuard'; export * from './focusCore';
 export * from './achievements'; export * from './analytics';
 export * from './material'; export * from './consent'; export * from './generation';
-export * from './challenge'; export * from './practice';
+export * from './challenge'; export * from './practice'; export * from './practiceBook';
 export * from './screenCheck';
 export * from './cheers';
 export * from './pairing';

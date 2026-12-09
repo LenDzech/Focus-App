@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'; import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
 import * as C from '@focus/core';
 export interface RunResult { ok: boolean; unavailable?: string; passed: number; total: number; error?: string; failures: { index: number; hidden: boolean; args?: unknown; expected?: unknown; got?: unknown; error?: string }[] }
-type CodeSpec = Extract<C.ChallengeSpec, { grading: 'code' }>;
+export type CodeSpec = Extract<C.ChallengeSpec, { grading: 'code' }>;
 const JS = `const fs=require('fs'),vm=require('vm');const inp=JSON.parse(fs.readFileSync(0,'utf8'));const ctx=vm.createContext({console:{log(){}}});const out={results:[]};
 try{vm.runInContext(inp.code,ctx,{timeout:2000});}catch(e){out.error=String(e&&e.message||e);}
 if(!out.error){const f=vm.runInContext('typeof '+inp.fn+'==="function"',ctx);if(!f)out.error='Function '+inp.fn+' was not found.';else for(const c of inp.cases){try{ctx.__a=c.args;const v=vm.runInContext(inp.fn+'(...__a)',ctx,{timeout:2000});out.results.push({value:JSON.parse(JSON.stringify(v===undefined?null:v))});}catch(e){out.results.push({error:String(e&&e.message||e)});}}}

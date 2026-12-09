@@ -1,6 +1,7 @@
 import type { GateData, QuizEvent } from './gateCore';
 import { type SessionRecord, activeDays, addDays, dayKey, qualifiesForStreak, streaks } from './history';
 import { STREAK_STEPS, achievementInfo, earnedIds } from './achievements';
+import { skillInsights } from './practiceBook';
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], pad = (n: number) => String(n).padStart(2, '0');
 const monthLabel = (y: number, m: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 1)));
 const weekday = (key: string) => new Date(`${key}T00:00:00Z`).getUTCDay();
@@ -9,7 +10,7 @@ const weekday = (key: string) => new Date(`${key}T00:00:00Z`).getUTCDay();
  * Everything on the Insights screen, derived only from recorded events. A day or month with no records is reported as having none
  * ("no data"), never as zero progress or an estimate. These counts show activity on this device set, not learning or productivity.
  */
-export function buildInsights(d: Pick<GateData, 'sessions' | 'interceptions' | 'quizHistory' | 'emergency' | 'achievements'> & Partial<Pick<GateData, 'challengeHistory' | 'practiceSessions'>>, now: number, opts: { year?: number; month?: number } = {}, tz?: string) {
+export function buildInsights(d: Pick<GateData, 'sessions' | 'interceptions' | 'quizHistory' | 'emergency' | 'achievements'> & Partial<Pick<GateData, 'challengeHistory' | 'practiceSessions' | 'practiceBook'>>, now: number, opts: { year?: number; month?: number } = {}, tz?: string) {
   const today = dayKey(now, tz), [ty, tm] = today.split('-').map(Number), year = opts.year ?? ty, month = opts.month ?? tm, ym = `${year}-${pad(month)}`;
   const inMonth = (t: number) => dayKey(t, tz).startsWith(ym + '-'), sessions = d.sessions, mine = sessions.filter(s => inMonth(s.endedAt));
   const days = activeDays(sessions, tz), st = streaks(days, today), n = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -36,7 +37,8 @@ export function buildInsights(d: Pick<GateData, 'sessions' | 'interceptions' | '
     dayDetails, rolling, rollingHasData: rolling.some(r => r.hasRecords),
     quiz: { total: qEvents.length, verdicts, hasData: qEvents.length > 0 },
     challenges: (() => { const ev = (d.challengeHistory ?? []).filter(e => inMonth(e.at)); return { total: ev.length, auto: ev.reduce((a, e) => a + e.auto, 0), unverified: ev.reduce((a, e) => a + e.unverified, 0), hasData: ev.length > 0 }; })(),
-    practice: (() => { const ps = (d.practiceSessions ?? []).filter(p => inMonth(p.endedAt)); return { sessions: ps.length, completed: ps.filter(p => p.completed).length, totalMin: Math.round(ps.reduce((a, p) => a + p.activeMs, 0) / 60000), hasData: ps.length > 0 }; })(),
+    practice: (() => { const ps = (d.practiceSessions ?? []).filter(p => inMonth(p.endedAt)); const checked = (d.practiceBook?.done ?? []).filter(x => inMonth(x.at)).length; return { sessions: ps.length, completed: ps.filter(p => p.completed).length, totalMin: Math.round(ps.reduce((a, p) => a + p.activeMs, 0) / 60000), checked, hasData: ps.length > 0 || checked > 0 }; })(),
+    practiceSkills: skillInsights(d.practiceBook, d.practiceSessions ?? [], now, tz),
     sites: { rows: [...siteRows.values()].sort((a, b) => b.visits - a.visits || a.site.localeCompare(b.site)), allUnlocks, unknownUnlocks, emergencyUses: d.emergency.log.filter(l => inMonth(l.at)).length, hasData: siteRows.size > 0 || allUnlocks > 0 || d.emergency.log.some(l => inMonth(l.at)) },
     milestones,
   };

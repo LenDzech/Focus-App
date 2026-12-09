@@ -17,8 +17,9 @@ export function matchTool(tools: PracticeTool[], ctx: ActiveContext): PracticeTo
   return null;
 }
 export type PausedReason = '' | 'outside' | 'idle' | 'unsupported';
-export interface PracticeSession { id: string; startedAt: number; targetMs: number; accumulatedMs: number; perTool: Record<string, number>; lastTickAt: number; paused: PausedReason; done: boolean }
-export interface PracticeRecord { id: string; startedAt: number; endedAt: number; activeMs: number; targetMs: number; perTool: Record<string, number>; completed: boolean }
+export interface PracticeSession { id: string; startedAt: number; targetMs: number; skillId?: string; goal?: string; taskId?: string | null; accumulatedMs: number; perTool: Record<string, number>; lastTickAt: number; paused: PausedReason; done: boolean }
+/** `completed`: the session's time box was reached (activity, never "done": only checked work counts as done, see practiceBook.ts). */
+export interface PracticeRecord { id: string; startedAt: number; endedAt: number; activeMs: number; targetMs: number; perTool: Record<string, number>; completed: boolean; skillId?: string; goal?: string; taskId?: string | null }
 export const startPractice = (now: number): PracticeSession => ({ id: `pr${now}`, startedAt: now, targetMs: PRACTICE_TARGET_MS, accumulatedMs: 0, perTool: {}, lastTickAt: now, paused: '', done: false });
 /** Counts active time only: a selected tool must be in front and the computer must have had input in the last 5 minutes. A gap of more than a few seconds (app closed, computer asleep) adds nothing. */
 export function tickPractice(s: PracticeSession, tools: PracticeTool[], ctx: ActiveContext, now: number): PracticeSession {
@@ -29,7 +30,7 @@ export function tickPractice(s: PracticeSession, tools: PracticeTool[], ctx: Act
   const acc = Math.min(s.targetMs, s.accumulatedMs + dt), per = { ...s.perTool, [t.id]: (s.perTool[t.id] ?? 0) + dt };
   return { ...s, accumulatedMs: acc, perTool: per, lastTickAt: now, paused: '', done: acc >= s.targetMs };
 }
-export const toRecord = (s: PracticeSession, endedAt: number): PracticeRecord => ({ id: s.id, startedAt: s.startedAt, endedAt, activeMs: s.accumulatedMs, targetMs: s.targetMs, perTool: s.perTool, completed: s.done });
+export const toRecord = (s: PracticeSession, endedAt: number): PracticeRecord => ({ id: s.id, startedAt: s.startedAt, endedAt, activeMs: s.accumulatedMs, targetMs: s.targetMs, perTool: s.perTool, completed: s.done, ...(s.skillId ? { skillId: s.skillId } : {}), ...(s.goal ? { goal: s.goal } : {}), ...(s.taskId ? { taskId: s.taskId } : {}) });
 export function validateTool(x: any, existing: PracticeTool[]): PracticeTool {
   const name = typeof x?.name === 'string' ? x.name.trim() : '', kind = x?.kind === 'website' ? 'website' : 'app';
   if (name.length < 2 || name.length > 60) throw new Error('Give the tool a name (2-60 characters).');

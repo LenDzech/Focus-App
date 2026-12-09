@@ -90,7 +90,7 @@ describe('practice sessions: 90 active minutes in the selected tools', () => {
     for (const b of [{ kind: 'app', name: 'W', process: 'x' }, { kind: 'app', name: 'Tool', process: '/usr/bin/x' }, { kind: 'website', name: 'Site', host: 'nodots' }]) expect(() => C.validateTool(b, tools)).toThrow();
     expect(() => C.validateTool({ kind: 'app', name: 'VS Code', process: 'code' }, [{ ...tools[0], id: 'u_app_vs-code' }])).toThrow(/already/);
     const d = rep(); const s = { ...C.startPractice(t0), accumulatedMs: 90 * C.MIN, done: true, perTool: { vscode: 90 * C.MIN } }; d.c.recordPractice(C.toRecord(s, t0 + 2 * C.HOUR)); d.c.recordPractice(C.toRecord(s, t0 + 2 * C.HOUR)); expect(d.d.practiceSessions).toHaveLength(1);
-    expect(C.buildInsights(d.d, t0, {}, 'UTC').practice).toEqual({ sessions: 1, completed: 1, totalMin: 90, hasData: true });
+    expect(C.buildInsights(d.d, t0, {}, 'UTC').practice).toEqual({ sessions: 1, completed: 1, totalMin: 90, checked: 0, hasData: true });
   });
   it('practice sessions never count toward active days, streaks or milestones', () => { const d = rep(); d.c.recordPractice(C.toRecord({ ...C.startPractice(t0), done: true, accumulatedMs: 90 * C.MIN }, t0 + C.HOUR)); expect(C.buildInsights(d.d, t0, {}, 'UTC').streak).toMatchObject({ current: 0, hasData: false }); });
 });

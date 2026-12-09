@@ -57,6 +57,17 @@ describe('reminders in advance', () => {
     expect(buildPlan(done, at(9, 30), prefs({ focusReminders: true })).alerts.filter(a => a.at < localAt(at(9), 1, 0))).toEqual([]);
     expect(buildPlan(fresh(false), at(9), prefs({ focusReminders: true, remindersPausedDay: C.dayKey(at(9)) })).alerts.filter(a => a.at < localAt(at(9), 1, 0))).toEqual([]); // paused for today
   });
+  it('practice reminder: off by default; on, the slots name the skill furthest behind, stop for the day once its checked number is reached, and skip focus sessions and a paused day', () => {
+    const d = fresh(false), core = new C.GateCore(d, { now: () => at(9), commit() {}, focus: () => false });
+    core.editBook((b, now) => { b.skills.push({ id: 'ccna', name: 'CCNA labs', toolIds: [], weeklyGoal: 3, archived: false, lastLengthMs: 45 * C.MIN, nextGoal: '', quizSource: null, at: now }); });
+    expect(defaultNotifyPrefs().practiceReminders).toBe(false); expect(buildPlan(d, at(9), prefs()).alerts.filter(a => a.id.startsWith('prac-'))).toEqual([]);
+    const today = (p: ReturnType<typeof buildPlan>) => p.alerts.filter(a => a.id.startsWith('prac-') && a.at < localAt(at(9), 1, 0));
+    const on = buildPlan(d, at(9), prefs({ practiceReminders: true })); expect(today(on).map(a => new Date(a.at).getHours())).toEqual([11, 14, 17, 20]); expect(today(on)[0]).toMatchObject({ title: 'Time for some CCNA labs?', channel: 'reminders' });
+    core.editBook((b, now) => { b.done.push({ id: 'd1', skillId: 'ccna', taskId: 't1', at: now, how: 'checks' }); }); expect(today(buildPlan(d, at(9), prefs({ practiceReminders: true })))).toEqual([]); // 1 a day reached
+    const e = fresh(false); new C.GateCore(e, { now: () => at(9), commit() {}, focus: () => false }).editBook((b, now) => { b.skills.push({ id: 'py', name: 'Python', toolIds: [], weeklyGoal: 2, archived: false, lastLengthMs: 45 * C.MIN, nextGoal: '', quizSource: null, at: now }); });
+    start(e, at(10, 50)); expect(today(buildPlan(e, at(10, 50), prefs({ practiceReminders: true }))).map(a => new Date(a.at).getHours())).toEqual([14, 17, 20]); // 11 h falls in the session
+    expect(today(buildPlan(fresh(false), at(9), prefs({ practiceReminders: true, practicePausedDay: C.dayKey(at(9)) })))).toEqual([]);
+  });
   it('scheduled sessions: an alert at each one\'s time on its days', () => {
     const d = fresh(false); d.schedules = [{ id: 'a', days: [2], start: '18:30', durationMs: 45 * C.MIN, enabled: true }, { id: 'b', days: [2], start: '19:00', durationMs: 25 * C.MIN, enabled: false }];
     const p = buildPlan(d, at(9), prefs()); expect(p.alerts.map(a => [a.at, a.body])).toEqual([[at(18, 30), 'Your 45-minute session is due. Open Focus to start it.']]);

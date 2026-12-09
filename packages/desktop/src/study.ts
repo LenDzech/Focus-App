@@ -86,6 +86,13 @@ export class StudyService {
     const r = this.d.engine.core.addQuestions(d.questions, d.name, { hash: meta.hash, text: C.materialText(this.d.blobs.read(meta.id)), kind: meta.kind === 'topic' ? 'topic' : 'upload' });
     meta.activated += r.added; this.s.drafts = this.s.drafts.filter(x => x.id !== id); this.save(); return r;
   }
+  /** Practice helper: provider info, and one model call under the same consent rule (consent covers exactly this request). */
+  aiInfo() { const ai = this.s.ai; return { kind: C.effectiveKind(ai), requiresConsent: C.requiresConsent(ai), host: C.hostOf(ai.baseUrl), model: ai.model }; }
+  async askForPractice(what: string, key: string, system: string, user: string, consent: boolean): Promise<string> {
+    const ai = this.s.ai, hash = C.sha256Hex(key); C.assertConsent(ai, consent ? { materialHash: hash, host: C.hostOf(ai.baseUrl) } : null, hash);
+    const kind = C.effectiveKind(ai) as 'local' | 'cloud'; this.s.consentLog = [...this.s.consentLog, { at: this.now(), materialHash: hash, materialName: what, host: C.hostOf(ai.baseUrl), model: ai.model, bytes: system.length + user.length, provider: kind }].slice(-200); this.save();
+    return this.work(what, async () => callModel(ai, this.d.secrets.get(), system, user, this.d.fetchFn));
+  }
   view() { return { materials: this.s.materials, drafts: this.s.drafts, consentLog: this.s.consentLog.slice(-30).reverse(), ai: { ...this.s.ai, kind: C.effectiveKind(this.s.ai), hasKey: !!this.d.secrets.get(), keyStoredSecurely: this.d.secrets.secure }, busy: this.busy, requiresConsent: C.requiresConsent(this.s.ai) }; }
   /** Part of "delete all my data": material text, drafts, consent log, AI settings and the saved key. */
   deleteAll() { this.d.blobs.clear(); this.d.secrets.clear(); this.s = emptyStudy(); this.save(); }

@@ -13,7 +13,7 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const copied = ['styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
-for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
+for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js', 'practice.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
 await build({ entryPoints: [path.join(here, 'src', 'backend.ts')], bundle: true, format: 'iife', target: 'chrome120', outfile: path.join(out, 'backend.js'), logLevel: 'warning' });
 
 /** Replaces each `from` exactly as often as `n` says (default: at least once; null: any number), so a change upstream fails the build instead of slipping through. */
@@ -38,6 +38,9 @@ const NOTIFY_UI = `<details class="card setsec" id="notifyCard"><summary class="
  <div class="form"><button class="btn" id="ntPause" type="button">Pause reminders for today</button></div><p class="muted" id="ntPauseNote" role="status"></p>
  <label class="row">Material reminders<input id="ntMat" type="checkbox" role="switch" aria-describedby="ntMatHelp" /></label>
  <p class="muted" id="ntMatHelp">Every two hours from 8 AM to 8 PM once your current material has gone 2.5 days without being finished.</p>
+ <label class="row">Practice reminder<input id="ntPrac" type="checkbox" role="switch" aria-describedby="ntPracHelp" /></label>
+ <p class="muted" id="ntPracHelp">Off by default, and separate from the computer's. At the focus reminder times it names the skill furthest behind its weekly goal, until your goals are met. Only checked labs and exercises count. None during a session.</p>
+ <div class="form"><button class="btn" id="ntPracPause" type="button">Pause practice reminder for today</button></div><p class="muted" id="ntPracNote" role="status"></p>
  <p class="muted">These work while Focus is closed. If the desktop app also reminds you, you may get the same reminder on both; turn it off on whichever you prefer. A timer changed on your computer while this app is closed updates here when you open Focus.</p>
  <p class="muted" id="ntMsg" role="status"></p></div></details>
    `;
@@ -58,6 +61,11 @@ const BLOCK_UI = `<div class="card" id="blockSetup"><div class="card-head"><h2>B
   <input id="appSearch" type="search" placeholder="Search your apps" aria-label="Search your apps" autocomplete="off" /><div id="appChoices" class="appchoices"></div>
   <div class="form"><button class="btn primary" id="appDone" type="button">Done</button></div></div></div></div>
 `;
+// Insights tab: practice from the computer, read-only (web/practice.js). Labs are checked and sessions run on the computer.
+const PRACTICE_UI = `<div class="card" id="phonePractice" hidden><div class="card-head"><span class="badge teal" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><h2>Practice</h2></div>
+ <p class="muted">From the Focus desktop app, read-only here. Labs are checked and practice sessions run on your computer. Only checked work counts.</p>
+ <div id="phPrSkills"></div><h3>Recently checked</h3><ul class="list" id="phPrDone"></ul></div>
+`;
 // Wording: this is a phone.
 const PHONE = [['this browser', 'this phone', null], ['This browser', 'This phone', null]];
 const page = (src, dest, extra) => {
@@ -68,7 +76,7 @@ const page = (src, dest, extra) => {
     ['<script src="common.js"></script>', '<script src="backend.js"></script><script src="common.js"></script>', 1],
     ...extra]);
   t = t.replace(/<script src="pip\.js"><\/script>/g, ''); // no in-page countdown on the phone
-  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script><script src="apps.js"></script>' : '') + '<script src="nav.js"></script></body>');
+  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script><script src="apps.js"></script><script src="practice.js"></script>' : '') + '<script src="nav.js"></script></body>');
   fs.writeFileSync(path.join(out, dest), t);
 };
 page('popup.html', 'index.html', [['<body class="popup">', '<body class="popup out">', 1], ['<title>Focus timer</title>', '<title>Today · Focus</title>', 1], ['Focus timer</h1>', 'Today</h1>', 1]]);
@@ -79,6 +87,7 @@ page('app.html', 'app.html', [
    'This phone works on its own. Paired with the Focus desktop app on your Wi-Fi, the two share your sites, questions, unlocks, cooldowns and timer settings whenever both are open on the same network, encrypted between them. Nothing goes through the internet.</p>' + PAIR_UI + '<p hidden>', 1],
   ['<section id="view-sites" role="tabpanel"', '<section id="view-sites" role="tabpanel" data-phone-note="1"', 1],
   ['<details class="card setsec" id="schedCard">', NOTIFY_UI + '<details class="card setsec" id="schedCard">', 1],
+  ['<section id="view-insights" role="tabpanel" class="insights" hidden>', '<section id="view-insights" role="tabpanel" class="insights" hidden>' + PRACTICE_UI, 1],
   ...PHONE]);
 // the Sites tab: blocking setup and the phone's apps, above the synced sites list
 { const f = path.join(out, 'app.html'); let t = fs.readFileSync(f, 'utf8'); const before = t;
