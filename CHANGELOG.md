@@ -28,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Floating timer in a break: the dial no longer shrinks or shifts off-centre, the countdown sits centred in the ring, and manual breaks no longer show the focus length. The expanded dial's ring progress updates again.
 
 ### Changed
+- Desktop: help text moved into small windows that open on hover or keyboard focus: the blocked-sites line (on the ring and Start Focus), the Auto-Pomodoro description, and the steps for "Copy chatbot prompt" on the Practice tab. A running or paused break and an emergency bypass still show under the ring.
 - Settings: General stays first and open; the other sections are alphabetical and fold, one open at a time (desktop and extension).
 - The "Default" accent palette is now labelled Citrus & Indigo; its colours are unchanged.
 - The gate screen shows the extension logo in place of the old ring mark.

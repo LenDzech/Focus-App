@@ -547,3 +547,9 @@ ul.ckres { list-style: none; padding: 0; margin: var(--s2) 0; } ul.ckres li { ma
 .ptools { display: flex; flex-wrap: wrap; gap: var(--s3); margin: var(--s2) 0; }
 table.skilltab { width: 100%; border-collapse: collapse; margin: 0 0 var(--s4); font-size: 13.5px; } table.skilltab caption { text-align: left; font-weight: 700; margin-bottom: var(--s2); }
 table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(--s2); border-bottom: 1px solid var(--field-edge); }
+/* Small help windows (hovertip.js): fixed above everything, sized to stay inside the window, never over their control */
+.hovertip { position: fixed; z-index: 70; max-width: min(340px, calc(100vw - 16px)); padding: var(--s3) var(--s4); background: var(--surface); color: var(--ink2); border: 1px solid var(--edge); border-radius: var(--r-inner); box-shadow: var(--float); font-size: 13.5px; line-height: 1.5; text-align: left; pointer-events: none; }
+.hovertip.on { animation: tip-in .14s ease-out; } @keyframes tip-in { from { opacity: 0; transform: translateY(3px); } }
+.hovertip strong { display: block; color: var(--ink); font-size: 14px; margin-bottom: var(--s1); } .hovertip ol { margin: 0; padding-left: 1.3em; } .hovertip p { margin: var(--s2) 0 0; }
+:root:not(.wpage)[data-finish^="glass"] .hovertip { background: linear-gradient(180deg, var(--gl-top), var(--gl-bot)), color-mix(in srgb, var(--gl-base) 88%, transparent); border: 1px solid var(--gl-line); box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-drop); -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur); }
+@media (prefers-reduced-motion: reduce) { .hovertip.on { animation: none; } }
