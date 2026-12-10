@@ -18,6 +18,7 @@ export async function handleStudyAction(s: StudyService, name: string, a: any, e
       // ---- challenges (an unlock route the person switches on, per material) ----
       case 'challengeState': return extra.ch ? { ok: true, value: extra.ch.view() } : null;
       case 'challengeUse': extra.ch!.setUse(a.id, { enabled: !!a.enabled, kinds: a.kinds }); return { ok: true };
+      case 'challengePrompt': return { ok: true, value: extra.ch!.chatbotPrompt(a) }; case 'challengePaste': return { ok: true, value: extra.ch!.pasteChallenges(a.materialId, a.text) };
       case 'challengeGenerate': return { ok: true, value: await extra.ch!.generate(a.id, { count: Number(a.count) || 3, consent: a.consent === true }) };
       case 'challengeAdd': return { ok: true, value: extra.ch!.addManual(a.materialId, a.input) }; case 'challengeRemove': extra.ch!.remove(a); return { ok: true };
       case 'challengeAddition': extra.ch!.addAddition(a.id, a.text); return { ok: true };

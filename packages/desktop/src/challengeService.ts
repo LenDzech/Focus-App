@@ -54,6 +54,20 @@ export class ChallengeService {
       this.s.challengeDrafts = [d, ...this.s.challengeDrafts].slice(0, 20); this.st.save(); return d;
     });
   }
+  /** "Copy chatbot prompt": for any chatbot the person chooses; the app sends nothing. */
+  chatbotPrompt(materialId: string) {
+    const m = this.meta(materialId); if (!m.challenge?.enabled) throw new Error('Turn on challenges for this material first.'); const chunks = this.st.d.blobs.read(m.id);
+    return C.chatbotChallengePrompt(m.kind === 'topic' ? { name: m.name, topic: chunks[0]?.text ?? m.name, count: 6, kinds: m.challenge.kinds } : { name: m.name, chunks, count: 6, kinds: m.challenge.kinds });
+  }
+  /** "Paste challenges": read without AI into the same review list as AI drafts. */
+  pasteChallenges(materialId: string, text: string): ChallengeDraft {
+    const m = this.meta(materialId); if (!m.challenge?.enabled) throw new Error('Turn on challenges for this material first.');
+    const r = C.parsePastedChallenges(text, m.challenge.kinds, m.name), titles = new Set(this.s.challenges.map(c => C.normalizeText(c.title))), found: C.ChallengeInput[] = [], dropped = [...r.dropped];
+    for (const c of r.challenges) { if (titles.has(C.normalizeText(c.title))) { dropped.push({ reason: 'You already have a challenge with this title', title: c.title }); continue; } found.push(c); }
+    if (!found.length) throw new Error(dropped.length ? `None of the ${dropped.length} challenge(s) could be used (${dropped[0].reason.replace(/\.$/, '')}).` : 'Focus could not find challenges in that text.');
+    const d: ChallengeDraft = { id: 'cd_' + this.st.now().toString(36) + Math.random().toString(36).slice(2, 5), materialId: m.id, name: m.name, createdAt: this.st.now(), challenges: found, dropped, warnings: [], provider: { kind: 'chatbot', host: '', model: '' } };
+    this.s.challengeDrafts = [d, ...this.s.challengeDrafts].slice(0, 20); this.st.save(); return d;
+  }
   private draft(id: string) { const d = this.s.challengeDrafts.find(x => x.id === id); if (!d) throw new Error('Draft not found.'); return d; }
   removeDraftItem(id: string, i: number) { this.draft(id).challenges.splice(i, 1); this.st.save(); }
   discardDraft(id: string) { this.draft(id); this.s.challengeDrafts = this.s.challengeDrafts.filter(d => d.id !== id); this.st.save(); }

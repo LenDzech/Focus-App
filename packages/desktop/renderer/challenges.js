@@ -23,7 +23,7 @@ function draw() {
   if (!busy) chips.append(Q('span', { className: 'chip', textContent: `${ch.eligible} usable challenge${ch.eligible === 1 ? '' : 's'}` }));
   $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.ready ? '' : ch.reason || ''; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
   if (changed(sel, sites)) { sel.replaceChildren(...list.map(x => Q('option', { value: x.domain, textContent: x.domain }))); if (cur) sel.value = cur; }
-  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawDrafts();
+  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawChatbot(); drawDrafts();
 }
 function drawRun() {
   const run = ch.run; $('runCard').hidden = !run; if (!run) return; $('runTitle').textContent = `Your challenges (unlocking ${run.site})`;
@@ -71,9 +71,26 @@ function drawWriter() { const sel = $('wMat'), on = ch.materials.filter(m => m.c
 $('wAdd').addEventListener('click', async () => { const k = $('wKind').value, b = { kind: k, title: $('wTitle').value, prompt: $('wPrompt').value };
   try { if (k === 'code') Object.assign(b, { language: $('wLang').value, fn: $('wFn').value, starter: $('wStarter').value, cases: JSON.parse($('wCases').value || '[]') }); else if (k === 'math') b.answers = lines($('wAnswers').value); else if (k === 'networking') b.patterns = lines($('wPatterns').value); else b.instructions = $('wInstr').value; } catch { $('wErr').textContent = 'The test cases are not valid JSON.'; return; }
   const r = await api.action('challengeAdd', { materialId: $('wMat').value, input: b }); $('wErr').textContent = r.ok ? '' : r.error; if (r.ok) { ['wTitle', 'wPrompt', 'wFn', 'wStarter', 'wCases', 'wAnswers', 'wPatterns', 'wInstr'].forEach(i => { $(i).value = ''; }); chPull(true); } });
+// Get challenges from any chatbot: copy a prompt with the material's text, paste the answer back into the review list. Nothing is sent by the app.
+let pasteFor = null;
+function drawChatbot() {
+  const ul = $('chMats'), on = ch.materials.filter(m => m.challenge && m.challenge.enabled); if (!changed(ul, JSON.stringify(on.map(m => [m.id, m.name])))) return; ul.replaceChildren();
+  if (!on.length) ul.append(Q('li', { className: 'muted', textContent: 'Turn on challenges for a material (Materials tab) to get challenges from a chatbot.' }));
+  on.forEach(m => { const cp = Q('button', { className: 'btn', textContent: 'Copy chatbot prompt' }), ps = Q('button', { className: 'btn', textContent: 'Paste challenges' });
+    cp.dataset.help = 'chPromptTip'; cp.setAttribute('aria-describedby', 'chPromptTip'); cp.setAttribute('aria-label', `Copy chatbot prompt: ${m.name}`); ps.setAttribute('aria-label', `Paste challenges: ${m.name}`);
+    cp.onclick = async () => { const r = await api.action('challengePrompt', m.id); if (!r.ok) { $('chMsg').textContent = r.error; return; } await api.action('copyText', r.value.text); $('chMsg').textContent = r.value.truncated ? 'Copied. The material was long, so only its first part is included.' : 'Copied.'; };
+    ps.onclick = () => { pasteFor = m.id; $('chPasteLabel').textContent = `Paste the chatbot's answer for ${m.name}`; $('chPasteErr').textContent = ''; $('chPasteBox').hidden = false; $('chPasteText').focus(); };
+    ul.append(Q('li', {}, Q('span', { textContent: m.name }), Q('div', { className: 'form' }, cp, ps))); });
+}
+$('chPasteCancel').addEventListener('click', () => { pasteFor = null; $('chPasteBox').hidden = true; $('chPasteText').value = ''; });
+$('chPasteRead').addEventListener('click', async () => {
+  const r = await api.action('challengePaste', { materialId: pasteFor, text: $('chPasteText').value }); $('chPasteErr').textContent = r.ok ? '' : r.error; if (!r.ok) return;
+  const n = r.value.challenges.length, left = r.value.dropped.length; $('chPasteBox').hidden = true; $('chPasteText').value = ''; pasteFor = null;
+  $('chMsg').textContent = `${n} challenge${n === 1 ? '' : 's'} ready to review below${left ? `; ${left} left out because they can't be checked or were repeats` : ''}.`; chPull(true); setTimeout(() => $('chDraftCard').scrollIntoView({ block: 'nearest' }), 300);
+});
 function drawDrafts() {
   const box = $('chDrafts'); $('chDraftCard').hidden = !ch.drafts.length; if (!changed(box, JSON.stringify(ch.drafts))) return; box.replaceChildren();
-  ch.drafts.forEach(d => { const w = Q('div', { className: 'draft' }); w.append(Q('h3', { textContent: `${d.name} · ${d.items.length} challenge(s)` }), Q('p', { className: 'muted', textContent: `Made by ${d.provider.kind === 'local' ? 'a model on this computer' : d.provider.host} (${d.provider.model})` }));
+  ch.drafts.forEach(d => { const w = Q('div', { className: 'draft' }); w.append(Q('h3', { textContent: `${d.name} · ${d.items.length} challenge(s)` }), Q('p', { className: 'muted', textContent: d.provider.kind === 'chatbot' ? 'Pasted from a chatbot. Check each challenge before adding it.' : `Made by ${d.provider.kind === 'local' ? 'a model on this computer' : d.provider.host} (${d.provider.model})` }));
     d.warnings.forEach(x => w.append(Q('p', { className: 'muted', textContent: x }))); if (d.dropped.length) w.append(Q('details', {}, Q('summary', { textContent: `${d.dropped.length} suggestion(s) were dropped` }), Q('ul', { className: 'list' }, ...d.dropped.slice(0, 15).map(x => Q('li', { className: 'muted', textContent: `${x.reason}${x.title ? `: ${x.title}` : ''}` })))));
     const ul = Q('ul', { className: 'dqs' }); d.items.forEach((x, i) => { const rm = Q('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove ${x.title}`); rm.onclick = async () => { await api.action('challengeDraftRemove', { id: d.id, index: i }); chPull(true); }; ul.append(Q('li', { className: 'dq' }, Q('strong', { textContent: x.title }), ' ', Q('span', { className: 'chip', textContent: `${kindLabel[x.kind]} · ${gradeLabel[x.grading]}` }), Q('div', { className: 'form' }, rm))); });
     const act = Q('button', { className: 'btn primary', textContent: `Activate ${d.items.length}`, disabled: !d.items.length }), dis = Q('button', { className: 'btn', textContent: 'Discard' }), err = Q('p', { className: 'err', role: 'alert' });
