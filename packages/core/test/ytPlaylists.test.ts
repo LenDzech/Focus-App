@@ -60,6 +60,6 @@ describe('allowed YouTube playlists: sync', () => {
     const a = core(), b = core(); a.c.ytAdd(JIT); b.clock.t += 1000; b.c.ytAdd(P2);
     const m = C.mergeYt(a.d.ytPlaylists, b.d.ytPlaylists); expect(m.map(p => p.id)).toEqual([JIT, P2]);
     a.clock.t += 5000; a.d.ytPlaylists = m; a.c.ytRemove(P2); expect(C.liveYt(C.mergeYt(a.d.ytPlaylists, b.d.ytPlaylists)).map(p => p.id)).toEqual([JIT]);
-    expect(C.SYNC_KEYS).toContain('ytPlaylists'); const s = C.mergeSync(a.c.toSync(), b.c.toSync()) as any; expect(C.liveYt(s.ytPlaylists).map((p: any) => p.id)).toEqual([JIT]);
+    expect(C.SYNC_KEYS).toContain('ytPlaylists'); const s = C.mergeSync(a.c.toSync(), b.c.toSync(), a.clock.t) as any; expect(C.liveYt(s.ytPlaylists).map((p: any) => p.id)).toEqual([JIT]);
   });
 });

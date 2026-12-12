@@ -29,7 +29,9 @@ jobs:
       - run: npm test
       - run: npm run package
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # artifact storage can fill up; the builds are also delivered directly
         with:
+          retention-days: 3
           name: focus-${{ matrix.os }}
           path: |
             packages/desktop/release/dist/*.exe

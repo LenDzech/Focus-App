@@ -79,7 +79,9 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/focus-release.p12"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # the account's artifact storage can fill up; the APK is also published to the apk branch
         with:
+          retention-days: 3
           name: focus-android
           path: ${{ runner.temp }}/Focus-*.apk
           if-no-files-found: error
