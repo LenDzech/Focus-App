@@ -320,7 +320,7 @@ describe('domains and extension blocking rules', () => {
     const during = C.buildDnrRules(g, t0 + C.MIN, 'chrome-extension://x'), after = C.buildDnrRules(g, t0 + 10 * C.MIN, 'chrome-extension://x');
     expect(during.map(r => r.condition.regexFilter.includes('b\\.com'))).toEqual([true]);
     expect(after).toHaveLength(2); expect(new Set(after.map(r => r.id)).size).toBe(2);
-    expect(after[0].action.redirect.regexSubstitution).toBe('chrome-extension://x/blocked.html?site=a.com&url=\\1');
+    expect((after[0].action as any).redirect.regexSubstitution).toBe('chrome-extension://x/blocked.html?site=a.com&url=\\1');
   });
   it('plans the next resync at the earliest deadline; nothing when no deadline', () => {
     const g = gate({ unlocks: C.grantSiteUnlock(C.grantAllUnlock(C.emptyUnlocks(), t0, 30 * C.MIN), 'a.com', t0, 10 * C.MIN), brk: C.startBreak(t0, 5 * C.MIN) }); // a site unlock after a perfect one stands

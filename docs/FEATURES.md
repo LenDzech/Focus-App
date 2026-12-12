@@ -69,6 +69,13 @@ Accessibility is checked with axe-core in the real app (the audit is built into 
 - **Delete my data** (desktop Materials tab and extension Settings tab) wipes everything, and the other side adopts the empty state when they sync.
 - The browser extension has no AI or file reading; the questions you activate in the desktop app sync to it.
 
+## Allowed YouTube playlists
+- **Up to 4 playlists stay open while YouTube is blocked** (Sites tab, shown when youtube.com is on your list): the playlist page, and its videos when you play them inside the playlist (clicking in its list, Next, or autoplay to its next video). Regular playlists only: YouTube Mixes are refused.
+- **Everything else on YouTube stays blocked:** the home page, search, Shorts, channels, videos outside the playlist, and links that leave it. YouTube moves between pages without reloading, so the extension checks every move; it also checks the video playing is really in the playlist (long playlists included), so adding the playlist's ID to another video doesn't get around it. When the playlist ends, autoplay stops. Links to other websites open normally unless that site is blocked.
+- **On allowed pages,** recommendations, end screens and pop-up cards are hidden; comments stay, and ads are left alone.
+- **When changes take effect:** the first playlist opens at once; ones added after that take effect 3 hours later (with a Cancel button until then). No adding during Focus Mode; removing works any time and takes effect at once. Quiz and challenge unlocks still open all of YouTube for their time.
+- **Where:** Chrome, Brave and Edge with the Focus extension, synced across your browsers. On the phone, YouTube stays blocked (app and browser), since Focus can't see which playlist is playing.
+
 ## Challenges and practice sessions
 - **Challenges are opt-in per material.** On the Materials tab, press "Challenges" on a material, pick the kinds (coding, math, networking labs, other) and turn it on. Nothing is switched on for you, and you can turn it off again.
 - **Challenges from any chatbot (no AI needed in the app):** for each material switched on for challenges, "Copy chatbot prompt" copies a prompt with the material's text (cut to a sensible length; hover for the steps), and "Paste challenges" reads the chatbot's answer without AI into the review list, where you remove what you don't want and add the rest. Challenges that can't be checked are left out, with a count. The app sends nothing: you choose the chatbot. You can still write challenges yourself or use the AI helper.

@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "pack": "node pack.mjs",
     "check:pages": "node scripts/check-pages.mjs",
-    "check:pip": "node scripts/check-pip.mjs"
+    "check:pip": "node scripts/check-pip.mjs",
+    "check:youtube": "node scripts/check-youtube.mjs"
   },
   "dependencies": {
     "@focus/core": "*"

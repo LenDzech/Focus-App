@@ -1,4 +1,4 @@
-import { type GateData, type GateSnapshot, type SiteRule, type SyncState, GateCore, FocusCore, routeAction, NATIVE_HOST_NAME, DEFAULTS, FRESH_MATERIAL_MS, canon, emptyGateData, siteUnlockMsOf, findRule, isBlocked, planSync, tryNotify, type NotifyLog } from '@focus/core';
+import { type GateData, type GateSnapshot, type SiteRule, type SyncState, GateCore, FocusCore, routeAction, NATIVE_HOST_NAME, DEFAULTS, FRESH_MATERIAL_MS, canon, emptyGateData, siteUnlockMsOf, findRule, isBlocked, planSync, tryNotify, type NotifyLog, ytVerdict, nextYtActivation, YT_HOST, isYoutubeHost } from '@focus/core';
 import { type PipEvent, type PipTabs, type PipTimer, adoptTab, carryVisibility, phaseIdOf, pipPhase, pipReduce, pipTabEvent, pipTimerOf, pipVisible, readPrefs, readTabs, startCompact } from './pip';
 /** `extraRules`: more gate entries than the synced site list (the phone passes its blocked apps as "app:<package>" rules). */
 export interface Deps { chrome: any; now: () => number; browser?: string; tz?: string; extraRules?: () => (SiteRule & { label?: string })[] }
@@ -58,7 +58,7 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
   const tickAll = () => { const a = focusCore.tick(), b = core.tick(); if (a || b) chrome.storage.local.set({ gateData: data }); publishTimer(); promptNotice(); soundTick(); return a || b; };
   function effectiveGate(): GateSnapshot {
     const t = now(), q = core.quizGate();
-    return { rules: extraRules ? [...data.sites, ...extraRules()] : data.sites, unlocks: data.unlocks, brk: data.activeBreak.until !== null && data.activeBreak.until > t ? data.activeBreak : { until: null }, emergency: data.emergency, focusActive: focusCore.active, at: t, quiz: q };
+    return { ytActive: core.ytActiveIds(), ytNextAt: nextYtActivation(data.ytPlaylists, t), rules: extraRules ? [...data.sites, ...extraRules()] : data.sites, unlocks: data.unlocks, brk: data.activeBreak.until !== null && data.activeBreak.until > t ? data.activeBreak : { until: null }, emergency: data.emergency, focusActive: focusCore.active, at: t, quiz: q };
   }
   async function apply() {
     const plan = planSync(effectiveGate(), now(), origin), old = await chrome.declarativeNetRequest.getDynamicRules();
@@ -99,15 +99,47 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
     if (d.frameId !== 0) return;
     let host = ''; try { host = new URL(d.url).hostname; } catch { return; }
     const g = effectiveGate(), rule = findRule(host, g.rules);
-    if (rule && isBlocked(rule.domain, g, now())) { await applySoon(); chrome.tabs.update(d.tabId, { url: `${origin}/blocked.html?site=${rule.domain}&url=${d.url}` }); }
+    if (rule && isBlocked(rule.domain, g, now())) { const v = ytMode() ? ytVerdict(d.url, ytMode()!) : null; if (v && v.kind !== 'block') { if (v.kind === 'check') ytCheckLater(d.tabId, d.url, v); return; }
+      await applySoon(); chrome.tabs.update(d.tabId, { url: `${origin}/blocked.html?site=${rule.domain}${v ? '&why=playlist' : ''}&url=${d.url}` }); }
   });
+  // ---- Allowed YouTube playlists: YouTube moves between videos without loading a new page, so every move inside the tab is checked here. ----
+  /** The allowed playlists that apply right now, or null when YouTube is not blocked (not listed, unlocked, a break or a bypass). */
+  function ytMode(): string[] | null { const g = effectiveGate(), rule = findRule(YT_HOST, g.rules); return rule && isBlocked(rule.domain, g, now()) ? g.ytActive ?? [] : null; }
+  const ytSeen = new Map<string, number>(); // "list|video" confirmed by the page, for 6 hours (this browser only)
+  const seenKey = (l: string, v: string) => `${l}|${v}`, isSeen = (l: string, v: string) => (ytSeen.get(seenKey(l, v)) ?? 0) > now();
+  const ytBlock = (tabId: number, url: string) => { chrome.tabs.update(tabId, { url: `${origin}/blocked.html?site=${YT_HOST}&why=playlist&url=${url}` }); };
+  const ytPending = new Map<number, ReturnType<typeof setTimeout>>();
+  /** A video inside an allowed playlist opens, and the page confirms it is really in that playlist; without an answer in 20 s it is blocked. */
+  function ytCheckLater(tabId: number, url: string, v: { list?: string; video?: string }) {
+    if (!v.list || !v.video || isSeen(v.list, v.video)) return; clearTimeout(ytPending.get(tabId));
+    ytPending.set(tabId, setTimeout(async () => { ytPending.delete(tabId); const t = await chrome.tabs.get(tabId).catch(() => null), m = ytMode(); if (!t?.url || !m) return;
+      const w = ytVerdict(t.url, m); if (w?.kind === 'check' && w.list === v.list && w.video === v.video && !isSeen(v.list!, v.video!)) ytBlock(tabId, t.url); }, 20_000));
+  }
+  function ytNavigated(tabId: number, url: string) {
+    const m = ytMode(); if (!m) return; const v = ytVerdict(url, m); if (!v) return;
+    if (v.kind === 'block') ytBlock(tabId, url); else if (v.kind === 'check') ytCheckLater(tabId, url, v);
+  }
+  chrome.webNavigation.onHistoryStateUpdated?.addListener((d: any) => { if (d.frameId === 0) ytNavigated(d.tabId, d.url); });
+  chrome.tabs.onUpdated?.addListener((id: number, info: any) => { if (info?.url) ytNavigated(id, info.url); });
+  /** Messages from the small YouTube helper (ytContent.ts): whether to hide recommendations, and what the page shows. Nothing else. */
+  function ytMessage(m: any, tabId: number | null) {
+    const mode = ytMode();
+    if (m.op === 'state') return { on: !!mode, lists: mode ?? [] };
+    if (!mode || tabId === null || typeof m.list !== 'string' || !mode.includes(m.list)) return { ok: true };
+    if (typeof m.name === 'string' || Number.isInteger(m.count)) core.ytInfo(m.list, m.name, m.count);
+    if (m.op === 'watch' && typeof m.video === 'string') {
+      if (m.inList === true) { ytSeen.set(seenKey(m.list, m.video), now() + 6 * 3600_000); clearTimeout(ytPending.get(tabId)); ytPending.delete(tabId); if (ytSeen.size > 3000) ytSeen.clear(); }
+      else if (m.inList === false && typeof m.url === 'string') ytBlock(tabId, m.url);
+    }
+    return { ok: true };
+  }
   chrome.alarms.onAlarm.addListener((a: any) => { if (a.name === 'resync' || a.name === 'tick' || a.name === 'auto' || a.name === 'sound') { tickAll(); applySoon(); if (a.name === 'tick') reportTab(); } else if (a.name === 'reconnect' && !port) connect(); });
   chrome.notifications.onButtonClicked?.addListener((id: string, i: number) => { if (id !== 'sched') return; tickAll(); if (i === 0) { focusCore.confirmSchedule(); startedHere(); } else focusCore.dismissSchedule(); chrome.notifications.clear('sched'); });
   chrome.action?.onClicked.addListener(() => chrome.tabs.create({ url: chrome.runtime.getURL('app.html') }));
 
   function uiSnapshot() {
     const q = core.quizView(), newest = data.bank.reduce((m, x) => Math.max(m, x.updatedAt ?? 0), 0);
-    return { ...focusCore.view(), now: now(), sites: data.sites, ...(extraRules ? { extraSites: extraRules().map(r => ({ domain: r.domain, label: r.label ?? r.domain })) } : {}), extensions: status.connected ? ['Focus desktop app'] : [], interceptionsToday: core.interceptionsToday(), settings: { ...data.quizSettings, siteUnlockMs: siteUnlockMsOf(data.quizSettings), ...data.focusSettings }, quiz: q,
+    return { ...focusCore.view(), now: now(), sites: data.sites, ytPlaylists: core.ytView(), ...(extraRules ? { extraSites: extraRules().map(r => ({ domain: r.domain, label: r.label ?? r.domain })) } : {}), extensions: status.connected ? ['Focus desktop app'] : [], interceptionsToday: core.interceptionsToday(), settings: { ...data.quizSettings, siteUnlockMs: siteUnlockMsOf(data.quizSettings), ...data.focusSettings }, quiz: q,
       bankRev: `${core.bankRev}-${data.bank.length}-${newest}`, connection: status, pip: { visible: pipVisible(pip, pipTimerNow(), now()) } };
   }
   /** A session that the extension itself started opens the in-page countdown, in mini mode. */
@@ -129,6 +161,7 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
     // Messages from web pages come only from our content script (the countdown). They may control the timer and the overlay, nothing more.
     const fromPage = !!sender?.tab && !String(sender?.url ?? sender?.origin ?? '').startsWith(origin);
     if (m?.type === 'pip') return pipCommand(m, typeof sender?.tab?.id === 'number' ? sender.tab.id : null);
+    if (m?.type === 'yt' && fromPage) { let h = ''; try { h = new URL(String(sender?.url ?? sender?.tab?.url ?? '')).hostname; } catch {} return isYoutubeHost(h) ? ytMessage(m, typeof sender?.tab?.id === 'number' ? sender.tab.id : null) : { ok: false, error: 'Not available from web pages' }; }
     if (fromPage) return { ok: false, error: 'Not available from web pages' };
     if (m?.type === 'get') return { gate: effectiveGate(), status, now: now() };
     if (m?.type === 'api') { if (m.name === 'state') return uiSnapshot();

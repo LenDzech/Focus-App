@@ -17,3 +17,4 @@ export * from './challenge'; export * from './practice'; export * from './practi
 export * from './screenCheck';
 export * from './cheers';
 export * from './pairing';
+export * from './ytPlaylists';

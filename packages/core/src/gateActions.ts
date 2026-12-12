@@ -6,6 +6,7 @@ export function routeGateAction(c: GateCore, name: string, a: any): ActionResult
     let value: unknown;
     switch (name) {
       case 'addSite': case 'setSubdomains': c.addSite(a.domain, !!a.includeSubdomains); break; case 'removeSite': c.removeSite(a); break;
+      case 'ytAdd': value = c.ytAdd(a); break; case 'ytRemove': c.ytRemove(a); break;
       case 'addQuestions': value = c.addQuestions(a.inputs, a.label, undefined, { join: a.join === true }); break; case 'importQuestions': value = c.importQuestions(a.json, a.label); break;
       case 'listQuestions': value = c.listQuestions(); break; case 'getQuestion': value = c.getQuestion(a); break;
       case 'updateQuestion': c.updateQuestion(a.id, a.input); break; case 'removeQuestion': c.removeQuestion(a); break;

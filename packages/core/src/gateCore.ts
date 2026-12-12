@@ -21,6 +21,7 @@ import { type SessionRecord } from './history';
 import { type Schedule } from './schedule';
 import { type PracticeRecord } from './practice'; import { type PracticeBook, type PTask, type CheckResult, emptyPracticeBook, normalizeBook, newId, runChecks, isCheckable } from './practiceBook';
 import { type SyncState, canon, mergeSync, toSync } from './sync';
+import { type YtPlaylist, addYtPlaylist, removeYtPlaylist, recordYtInfo, activeYt, ytView } from './ytPlaylists';
 export type { Interception };
 
 export type UnlockKind = 'site' | 'all' | 'grace' | 'none';
@@ -42,7 +43,7 @@ export interface GateData {
   /** Material batches and per question-and-answer state (batches.ts) */
   qstate: Record<string, GroupState>; batches: Record<string, BatchMeta>;
   timer: FocusTimer; timerAt: number; schedulePrompt: SchedulePrompt | null; breaks: BreakTracker; breakOffer: BreakOffer; activeBreak: BreakState;
-  sessions: SessionRecord[]; challengeHistory: ChallengeEvent[]; practiceSessions: PracticeRecord[]; practiceBook: PracticeBook; achievements: Record<string, Achievement>; focusSettings: FocusSettings; focusSettingsAt: number; schedules: Schedule[]; schedulesAt: number; fired: Record<string, string>;
+  sessions: SessionRecord[]; challengeHistory: ChallengeEvent[]; practiceSessions: PracticeRecord[]; practiceBook: PracticeBook; ytPlaylists: YtPlaylist[]; achievements: Record<string, Achievement>; focusSettings: FocusSettings; focusSettingsAt: number; schedules: Schedule[]; schedulesAt: number; fired: Record<string, string>;
 }
 export interface FocusSettings { focusMs: number; rewindMs: number; autoPomodoro?: boolean; sound?: SoundSettings }
 /** A milestone the person earned. `seen` becomes true once it has been celebrated (on any device). */
@@ -51,7 +52,7 @@ export interface Achievement { at: number; seen: boolean }
 export interface SchedulePrompt { scheduleId: string; durationMs: number; expiresAt: number }
 export const emptyGateData = (): GateData => ({ sites: [], sitesAt: 0, unlocks: emptyUnlocks(), emergency: emptyEmergency(), interceptions: [], bank: [], deletedQ: {}, materials: emptyMaterials(),
   cooldown: emptyCooldown(), cooldownAt: 0, activeQuiz: null, lastQuiz: [], hardAttempt: 1, quizHistory: [], lastResult: null, quizSettings: defaultQuizSettings(), settingsAt: 0, epoch: 0,
-  qstate: {}, batches: {}, practiceBook: emptyPracticeBook(),
+  qstate: {}, batches: {}, practiceBook: emptyPracticeBook(), ytPlaylists: [],
   timer: idleTimer(), timerAt: 0, schedulePrompt: null, breaks: { consecutive: 0 }, breakOffer: null, activeBreak: { until: null }, sessions: [], challengeHistory: [], practiceSessions: [], achievements: {}, focusSettings: { focusMs: DEFAULTS.focusMs, rewindMs: DEFAULTS.rewindMs, autoPomodoro: false, sound: defaultSound() }, focusSettingsAt: 0, schedules: [], schedulesAt: 0, fired: {} });
 /** `extraSites`: gate keys besides the synced site list that may be quizzed and unlocked (the phone's blocked apps, as "app:<package>"). */
 export interface GateEnv { now(): number; commit(): void; focus(): boolean; extraSites?(): string[] }
@@ -83,7 +84,7 @@ export class GateCore {
   bankRev = 0;
   /** Set by the desktop app when enough challenges are ready; never inferred here and never synced. */
   challengesReady = false;
-  constructor(public d: GateData, private env: GateEnv) { d.quizSettings = { ...defaultQuizSettings(), ...d.quizSettings }; d.challengeHistory ??= []; d.practiceSessions ??= []; }
+  constructor(public d: GateData, private env: GateEnv) { d.quizSettings = { ...defaultQuizSettings(), ...d.quizSettings }; d.challengeHistory ??= []; d.practiceSessions ??= []; d.ytPlaylists ??= []; }
   private get now() { return this.env.now(); }
 
   /** Settles lapsed quiz questions, expired unlocks and the clock guard. Returns true when state needs saving. */
@@ -111,6 +112,12 @@ export class GateCore {
   }
   /** On the synced site list, or one of the extra gate keys (see GateEnv). */
   private listed(site: string) { return this.d.sites.some(r => r.domain === site) || (this.env.extraSites?.() ?? []).includes(site); }
+  // ---- allowed YouTube playlists (ytPlaylists.ts) ----
+  ytAdd(link: unknown) { const r = addYtPlaylist(this.d.ytPlaylists ?? [], link, this.now, this.env.focus()); this.d.ytPlaylists = r.list; this.env.commit(); return r.added; }
+  ytRemove(id: string) { this.d.ytPlaylists = removeYtPlaylist(this.d.ytPlaylists ?? [], String(id), this.now); this.env.commit(); }
+  ytInfo(id: string, name: unknown, count: unknown) { const l = recordYtInfo(this.d.ytPlaylists ?? [], String(id), name, count, this.now); if (l) { this.d.ytPlaylists = l; this.env.commit(); } }
+  ytActiveIds() { return activeYt(this.d.ytPlaylists, this.now).map(p => p.id); }
+  ytView() { return ytView(this.d.ytPlaylists, this.now); }
   removeSite(domain: string) { if (this.d.sites.some(r => r.domain === domain)) this.requireGate(domain, `remove ${domain}`); this.d.sites = this.d.sites.filter(r => r.domain !== domain); this.d.sitesAt = this.now; this.env.commit(); }
   recordInterception(site: string, at: number) {
     if (!this.listed(site) || this.d.interceptions.some(i => i.at === at && i.site === site)) return;

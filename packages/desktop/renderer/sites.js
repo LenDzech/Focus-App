@@ -10,6 +10,39 @@ function gateRefused(domain, error) {
   b.onclick = () => { (window.selectTab || (() => {}))('quiz'); window.setQuizSite && window.setQuizSite(domain); const q = document.getElementById('quizStart'); q && q.focus(); };
   siteErr.append(b);
 }
+// Allowed YouTube playlists (shown while youtube.com is on the blocked list): up to 4; the first opens at once, later ones after 3 hours.
+const E = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); kids.forEach(k => k != null && n.append(k)); return n; };
+function ytCard() {
+  let card = document.getElementById('ytCard'); if (card) return card; const view = document.getElementById('view-sites'); if (!view) return null;
+  const android = document.documentElement.classList.contains('android');
+  card = E('div', { className: 'card', id: 'ytCard' }); card.hidden = true;
+  card.innerHTML = '<div class="card-head"><span class="badge orange" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span><h2>Allowed playlists</h2></div>';
+  card.append(E('p', { className: 'muted', textContent: 'While YouTube is blocked, these playlists stay open: the playlist page and its videos when you play them inside it. Everything else on YouTube stays blocked, and recommendations are hidden. Up to 4.' }),
+    E('div', { className: 'form' }, E('input', { id: 'ytIn', placeholder: 'https://www.youtube.com/playlist?list=…', size: 30 }), E('button', { className: 'btn primary', id: 'ytAdd', textContent: 'Add playlist' })),
+    E('p', { className: 'muted', id: 'ytNote', role: 'status' }), E('p', { className: 'err', id: 'ytErr', role: 'alert' }), E('ul', { className: 'list', id: 'ytList' }),
+    E('p', { className: 'muted', textContent: android ? 'This works in Chrome, Brave and Edge on your computer with the Focus extension. On this phone, YouTube stays blocked (app and browser), since Focus can\'t see which playlist is playing.' : 'Works in Chrome, Brave and Edge with the Focus extension. On the phone, the YouTube app stays blocked.' }));
+  card.querySelector('#ytIn').setAttribute('aria-label', 'YouTube playlist link'); card.querySelector('#ytIn').setAttribute('aria-describedby', 'ytNote');
+  const first = view.querySelector('.card'); first ? first.after(card) : view.append(card);
+  const add = async () => { const r = await api.action('ytAdd', $('ytIn').value); $('ytErr').textContent = r.ok ? '' : r.error; if (r.ok) { $('ytIn').value = ''; $('ytNote').textContent = r.value.activeAt > Date.now() + 60000 ? `Added. It takes effect at ${new Date(r.value.activeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Added. It is open now.'; } };
+  card.querySelector('#ytAdd').addEventListener('click', add); card.querySelector('#ytIn').addEventListener('keydown', e => e.key === 'Enter' && add());
+  return card;
+}
+function renderYt(s) {
+  const card = ytCard(); if (!card) return; const show = s.sites.some(r => r.domain === 'youtube.com' || r.domain === 'www.youtube.com') || (s.ytPlaylists || []).length > 0; card.hidden = !show; if (!show) return;
+  const list = s.ytPlaylists || [], full = list.length >= 4, focus = !!s.focusActive;
+  $('ytAdd').disabled = focus || full; $('ytIn').disabled = focus || full;
+  const note = focus ? 'Playlists can\'t be added or changed during Focus Mode. You can still remove one.' : full ? 'You have 4 playlists, the most allowed. Remove one to add another.' : !list.length ? 'The first playlist you add opens right away. Ones added after that take effect 3 hours later.' : 'A playlist added now takes effect 3 hours later.';
+  if (!$('ytNote').textContent.startsWith('Added.') || focus) $('ytNote').textContent = note;
+  const ul = $('ytList'); if (!changed(ul, JSON.stringify(list.map(p => [p.id, p.name, p.count, p.pending, p.activeAt])))) return; ul.replaceChildren();
+  if (!list.length) ul.append(E('li', { className: 'muted', textContent: 'No playlists yet.' }));
+  list.forEach(p => { const name = p.name || `Playlist ${p.id}`, when = new Date(p.activeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), box = E('span', { className: 'rowbtns' });
+    if (p.count !== null) box.append(E('span', { className: 'chip', textContent: `${p.count} video${p.count === 1 ? '' : 's'}` }));
+    if (p.pending) box.append(E('span', { className: 'chip warn', textContent: `Takes effect at ${when}` })); else box.append(E('span', { className: 'chip ok', textContent: 'open' }));
+    const rm = E('button', { className: 'btn sm' + (p.pending ? '' : ' danger'), textContent: p.pending ? 'Cancel' : 'Remove' }); rm.setAttribute('aria-label', `${p.pending ? 'Cancel' : 'Remove'} ${name}`);
+    rm.onclick = async () => { const r = await api.action('ytRemove', p.id); $('ytErr').textContent = r.ok ? '' : r.error; $('ytNote').textContent = ''; };
+    box.append(rm); const a = E('span', { className: 'strong', textContent: name }); if (!p.name) a.title = 'The name and video count appear after you open the playlist once in your browser.';
+    ul.append(E('li', {}, a, box)); });
+}
 window.renderSites = function (s) {
   const ul = $('siteList'), open = s.sites.map(r => (openUntil(s, r.domain) > s.now ? 1 : 0)).join('');
   if (changed(ul, JSON.stringify(s.sites) + open)) {
@@ -24,6 +57,7 @@ window.renderSites = function (s) {
     const unlocked = openUntil(s, r.domain) > s.now; if (unlocked) { const c = document.createElement('span'); c.className = 'chip ok nocheck'; c.textContent = 'unlocked'; c.title = 'Unlocked by the quiz or challenges: you can remove it or turn its subdomains off now.'; box.append(c); }
     box.className = 'rowbtns'; name.className = 'strong'; box.append(lab, rm); li.append(name, box); ul.append(li); });
   }
+  renderYt(s);
   const ex = $('extList'); if (!ex) return; ex.replaceChildren(); const li = document.createElement('li');
   li.textContent = s.extensions.length ? `Connected: ${s.extensions.join(', ')}` : 'No browser extension connected.'; const chip = document.createElement('span'); chip.className = 'chip' + (s.extensions.length ? '' : ' warn'); chip.textContent = s.extensions.length ? 'connected' : 'not connected'; li.append(chip); ex.append(li);
   if ($('intercepts')) $('intercepts').textContent = `Blocked-site visits recorded today: ${s.interceptionsToday}`;

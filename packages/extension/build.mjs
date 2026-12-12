@@ -1,7 +1,7 @@
 import { build } from 'esbuild'; import * as fs from 'node:fs';
 import { EXTENSION_KEY } from '../core/src/extensionId.ts';
 fs.rmSync('dist', { recursive: true, force: true }); fs.mkdirSync('dist', { recursive: true });
-await build({ entryPoints: { background: 'src/backgroundEntry.ts', blocked: 'src/blockedEntry.ts', pip: 'src/pipContent.ts' }, bundle: true, format: 'iife', target: 'chrome120', outdir: 'dist' });
+await build({ entryPoints: { background: 'src/backgroundEntry.ts', blocked: 'src/blockedEntry.ts', pip: 'src/pipContent.ts', yt: 'src/ytContent.ts' }, bundle: true, format: 'iife', target: 'chrome120', outdir: 'dist' });
 for (const f of fs.readdirSync('public')) if (f !== 'app.template.html') fs.copyFileSync(`public/${f}`, `dist/${f}`);
 // the extension page reuses the desktop app's screens, so both stay identical
 const R = '../desktop/renderer/', main = fs.readFileSync(R + 'main.html', 'utf8');
