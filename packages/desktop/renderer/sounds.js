@@ -5,7 +5,7 @@
 // - A manual start gets only its cue, at once (never a countdown).
 (function () {
   'use strict';
-  let ctx = null, master = null, scheduled = [], planKey = '', lastPhase = null, cueAt = 0, customBuf = null, customKey = '';
+  let ctx = null, master = null, scheduled = [], planKey = '', lastPhase = null, cueAt = 0, customBuf = null, customKey = '', wake = 0, planned = '', busyUntil = 0;
   const track = (nodes, at) => { for (const n of nodes) scheduled.push({ n, t: tAt(at) }); };
   const audio = () => {
     if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ctx = new AC(); master = ctx.createGain(); master.connect(ctx.destination); }
@@ -13,6 +13,14 @@
     return ctx;
   };
   const tAt = ms => Math.max(ctx.currentTime, ctx.currentTime + (ms - Date.now()) / 1000);
+  // An audio context kept for hours (sleep, a new headset, a changed output device) can go silent while it still says it is running.
+  // So each plan and each cue starts from a fresh one, unless a sound is still playing; a short silent note then wakes the output.
+  function fresh() {
+    if (ctx && busyUntil > Date.now()) return audio();
+    if (ctx) { try { ctx.close(); } catch { /* already closed */ } } ctx = null; master = null; return audio();
+  }
+  function warm() { const c = audio(); if (!c) return; const o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.00001; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.4); }
+  const busy = ms => { busyUntil = Math.max(busyUntil, ms); };
   // One soft note: gentle attack, smooth exponential release; partials give each cue its own colour.
   function note(t, freq, o) {
     const out = ctx.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(o.peak, t + o.attack); out.gain.exponentialRampToValueAtTime(0.0001, t + o.attack + o.decay); out.connect(o.dest);
@@ -43,25 +51,36 @@
     try { const b64 = sound.custom.dataUrl.split(',')[1], bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); customBuf = await ctx.decodeAudioData(u8.buffer); } catch { customBuf = null; }
   }
   // Plans change (pause, stop, a new setting): drop what has not started yet; never cut off a sound already playing.
-  const cancel = () => { const now = ctx ? ctx.currentTime : 0; for (const x of scheduled) if (x.t > now + 0.01) try { x.n.stop(); } catch { /* already stopped */ } scheduled = []; };
+  const cancel = () => { clearTimeout(wake); planned = ''; const now = ctx ? ctx.currentTime : 0; for (const x of scheduled) if (x.t > now + 0.01) try { x.n.stop(); } catch { /* already stopped */ } scheduled = []; };
   const cueFor = (kind, sound) => (kind === 'focus' ? sound.focusCue : sound.breakCue);
 
   /** Keep sounds in step with the timer. `state` has phase {kind,id}, nextAuto {at,to}|null and sound settings. */
+  // The beats and cue are planned only a few seconds ahead (not minutes), on a fresh audio context, and re-checked every few seconds until then.
+  const horizon = sound => (sound.leadInSec + 3) * 1000;
+  function schedule(n, sound, key) {
+    const c = fresh(); if (!c) return; planned = key; warm();
+    const go = () => { if (planned !== key) return;
+      for (let i = sound.leadInSec; i >= 1; i--) { const at = n.at - i * 1000; if (at > Date.now() - 50) track(beatNodes(at, sound), at); }
+      if (n.at > Date.now() - 1500) { track(cueNodes(n.to, cueFor(n.to, sound), n.at, sound), n.at); cueAt = n.at; busy(n.at + 3000); } };
+    if (c.state === 'running') go(); else c.resume().then(go, go);
+  }
+  function arm(n, sound, key) {
+    clearTimeout(wake); if (planKey !== key || planned === key) return; const left = n.at - Date.now();
+    if (left <= horizon(sound)) schedule(n, sound, key); else wake = setTimeout(() => arm(n, sound, key), Math.min(left - horizon(sound), 15000));
+  }
   function update(state, opts) {
     const sound = state.sound; if (!sound) return; if (!lastPhase && opts && opts.prevPhaseId) lastPhase = opts.prevPhaseId;
     loadCustom(sound);
     const n = state.nextAuto, key = sound.on && n ? [n.at, n.to, sound.leadInSec, sound.volume, cueFor(n.to, sound), customKey].join('|') : '';
-    if (key !== planKey) { cancel(); planKey = key;
-      if (key && n.at - Date.now() < 120000 && audio()) { // schedule on the audio clock, so beats stay evenly spaced
-        for (let i = sound.leadInSec; i >= 1; i--) { const at = n.at - i * 1000; if (at > Date.now() - 50) track(beatNodes(at, sound), at); }
-        track(cueNodes(n.to, cueFor(n.to, sound), n.at, sound), n.at); cueAt = n.at; // remembered: the phase that starts then already has its cue
-      } else if (key) planKey = ''; // far away: plan again when closer
-    }
+    if (key !== planKey) { cancel(); planKey = key; planned = ''; }
+    if (key && n.at > Date.now() - 1500) arm(n, sound, key);
     const ph = state.phase; if (!ph) return;
     const startedAt = Number(String(ph.id).slice(1)), hadCue = cueAt && Math.abs(startedAt - cueAt) < 1500; // an automatic transition, cued on time
-    if (lastPhase !== null && ph.id !== lastPhase && (ph.kind === 'focus' || ph.kind === 'break') && sound.on && !hadCue) cueNodes(ph.kind, cueFor(ph.kind, sound), Date.now(), sound); // a manual start: its cue, at once
+    if (lastPhase !== null && ph.id !== lastPhase && (ph.kind === 'focus' || ph.kind === 'break') && sound.on && !hadCue) { fresh(); warm(); const at = Date.now() + 150; cueNodes(ph.kind, cueFor(ph.kind, sound), at, sound); busy(at + 3000); } // a manual start: its cue, at once
     lastPhase = ph.id;
   }
+  /** "Test the timer sounds": the countdown and a break cue through this same player, in a few seconds. */
+  function test(sound) { const k = Math.max(1, sound.leadInSec), n = { at: Date.now() + k * 1000 + 600, to: 'break' }, key = 'test' + n.at; cancel(); planKey = key; planned = ''; schedule(n, sound, key); planKey = ''; }
   /** Settings previews. */
   async function preview(what, sound) { if (!audio()) return; await loadCustom(sound); const now = Date.now() + 60;
     if (what === 'countdown') { const k = Math.max(1, sound.leadInSec); for (let i = 0; i < k; i++) beatNodes(now + i * 1000, sound); cueNodes('focus', sound.focusCue, now + k * 1000, sound); }
@@ -69,5 +88,5 @@
   /** Reads an audio file for import, as a data URL (size and type are checked again by the app). */
   const readFile = file => new Promise((res, rej) => { if (!/^audio\//.test(file.type)) return rej(new Error('Choose an audio file (MP3, WAV, OGG or M4A).')); if (file.size > 200 * 1024) return rej(new Error('Choose a sound of 200 KB or less (a short clip).'));
     const r = new FileReader(); r.onload = () => res({ name: file.name, dataUrl: String(r.result) }); r.onerror = () => rej(new Error('That file could not be read.')); r.readAsDataURL(file); });
-  window.FocusSounds = { update, preview, readFile, cancel };
+  window.FocusSounds = { update, preview, readFile, cancel, test };
 })();

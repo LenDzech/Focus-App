@@ -13,7 +13,7 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const copied = ['styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
-for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js', 'practice.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
+for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js', 'practice.js', 'phoneSound.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
 await build({ entryPoints: [path.join(here, 'src', 'backend.ts')], bundle: true, format: 'iife', target: 'chrome120', outfile: path.join(out, 'backend.js'), logLevel: 'warning' });
 
 /** Replaces each `from` exactly as often as `n` says (default: at least once; null: any number), so a change upstream fails the build instead of slipping through. */
@@ -76,7 +76,7 @@ const page = (src, dest, extra) => {
     ['<script src="common.js"></script>', '<script src="backend.js"></script><script src="common.js"></script>', 1],
     ...extra]);
   t = t.replace(/<script src="pip\.js"><\/script>/g, ''); // no in-page countdown on the phone
-  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script><script src="apps.js"></script><script src="practice.js"></script>' : '') + '<script src="nav.js"></script></body>');
+  t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script><script src="apps.js"></script><script src="practice.js"></script><script src="phoneSound.js"></script>' : '') + '<script src="nav.js"></script></body>');
   fs.writeFileSync(path.join(out, dest), t);
 };
 page('popup.html', 'index.html', [['<body class="popup">', '<body class="popup out">', 1], ['<title>Focus timer</title>', '<title>Today · Focus</title>', 1], ['Focus timer</h1>', 'Today</h1>', 1]]);

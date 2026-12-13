@@ -24,7 +24,7 @@ const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: tru
 // Sounds play from a hidden window that is never throttled, so lead-in beats stay evenly spaced while Focus sits in the tray.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 let soundWin: BrowserWindow | null = null; let hostLink: HostLink | null = null, phoneLink: PhoneLink | null = null;
-function createSoundWindow() { soundWin = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, title: 'Focus sounds', webPreferences: { ...web, backgroundThrottling: false } }); soundWin.loadFile(page('sound.html')); soundWin.on('closed', () => { soundWin = null; }); }
+function createSoundWindow() { soundWin = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, title: 'Focus sounds', webPreferences: { ...web, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } }); soundWin.loadFile(page('sound.html')); soundWin.on('closed', () => { soundWin = null; }); }
 const page = (f: string) => path.join(__dirname, '..', 'renderer', f);
 
 function icon(active: boolean, screenOn = false) { // procedurally drawn ring: indigo while Focus Mode is active, grey otherwise; an amber dot while screen checks are on
@@ -185,6 +185,7 @@ app.whenReady().then(() => {
     if (name === 'studyPickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Choose study material', properties: ['openFile'], filters: [{ name: 'Study material', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'py', 'js', 'ts', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'sh', 'sql', 'html', 'css', 'json', 'yaml', 'yml', 'xml'] }, { name: 'All files', extensions: ['*'] }] });
       return r.canceled ? { ok: true, value: null } : handleStudyAction(study, 'studyAddFile', { path: r.filePaths[0] }); })();
     const extra = { sc: screenChecks, ch: challenges, pr: practice, wipeApp: () => engine.core.resetAll(), wipePractice: () => { screenChecks.reset(); practice.s = emptyPractice(); fs.rmSync(path.join(app.getPath('userData'), 'practice.json'), { force: true }); stopActiveWindowWatcher(); } };
+    if (name === 'soundTest') { if (!soundWin || soundWin.isDestroyed()) createSoundWindow(); const w = soundWin!.webContents, go = () => w.executeJavaScript(`window.FocusSounds.test(${JSON.stringify(engine.focus.view().sound)})`).catch(() => {}); if (w.isLoading()) w.once('did-finish-load', go); else go(); return { ok: true }; }
     if (name === 'copyText') { clipboard.writeText(String(arg ?? '').slice(0, 200_000)); return { ok: true }; }
     // Practice task packs: saved and opened through the system dialogs; nothing is read without the person choosing the file
     if (name === 'practiceExportFile') return (async () => { try { const x = practice.exportTasks(arg); const r = await dialog.showSaveDialog(main!, { title: 'Export tasks', defaultPath: path.join(app.getPath('documents'), x.name), filters: [{ name: 'Focus task pack', extensions: ['json'] }] });
@@ -250,6 +251,11 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
     out.axeConfirm2 = await js(fs.readFileSync(process.env.FOCUS_AXE!, 'utf8') + ";axe.run(document.getElementById('emCard'),{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))"); await shot('emergency-confirm');
     await js("document.getElementById('emNo').click()"); await wait(200); out.emStillOff = !engine.s.emergency.activeUntil; engine.cancelEmergency(); await wait(300); await js("document.getElementById('emCard').open = false; document.getElementById('tab-quiz').click()"); await wait(300); }
   out.soundUi = !!soundWin && !soundWin.isVisible() && await js("!!document.querySelector('#view-settings #soundCard #sndVol') && !!document.querySelector('#view-settings #idleCard #aiMin') && !document.querySelector('#view-today #soundCard') && document.getElementById('aiMin').value === '90' && document.getElementById('sndLead').value === '6' && !!document.querySelector('#view-today #autoPomo') && document.getElementById('autoPomo').checked === false");
+  { // Settings > Sounds > Test plays through the hidden sound window (the same player as the timer), planned a few seconds ahead
+    const sw = soundWin!.webContents; await sw.executeJavaScript("window.__osc = 0; (() => { const P = BaseAudioContext.prototype, co = P.createOscillator; P.createOscillator = function () { window.__osc++; return co.call(this); }; })()");
+    out.soundTestBtn = await js("!!document.querySelector('#view-settings #sndTest') && document.getElementById('sndTest').getAttribute('aria-describedby') === 'sndTestNote'");
+    await js("window.focusApi.action('soundTest')"); await wait(700); out.soundTestOsc = await sw.executeJavaScript('window.__osc');
+  }
   out.remCard = await js("document.getElementById('remOn').checked && document.getElementById('remPause').textContent"); out.reminderArt = C.REMINDER_MESSAGES.filter(m => reminderNotification(m).art).length;
   out.activeText = await js("document.getElementById('qLegend').textContent"); out.questionKind = await js("window.__q && window.__q.kind"); out.optionCount = await js("document.querySelectorAll('#qBody button.opt').length"); out.shortInput = await js("!!document.getElementById('shortIn')"); out.timer = await js("document.getElementById('qTime').textContent");
   { // answering by clicking: one click counts, shows right or wrong (not the correct answer), then moves on by itself
@@ -533,6 +539,7 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
     ['no accessibility violations in the focus-length controls', Array.isArray(out.dur?.axeDur) && out.dur.axeDur.length === 0],
     ['Bold shows no check on "unlocked" and "Completed" chips, and keeps it elsewhere', !!out.dur && out.dur.bold.nocheck === 'none' && out.dur.bold.plain !== 'none'],
     ['sounds: a hidden sound window, the Sounds and "Still there?" cards in Settings, and the auto-Pomodoro switch under the timer', out.soundUi === true],
+    ['sounds: "Test the timer sounds" plays the countdown and a cue through the hidden sound window', out.soundTestBtn === true && out.soundTestOsc >= 20],
     ['no accessibility violations in the compact widget', !!out.widgetModes && Array.isArray(out.widgetModes.axeMini) && out.widgetModes.axeMini.length === 0],
     ['no script errors or policy violations in any window', pageErrors.length === 0], ['no accessibility violations in the prompt windows', Array.isArray(out.axePrompt) && out.axePrompt.length === 0 && Array.isArray(out.axeConfirm) && out.axeConfirm.length === 0], ['no accessibility violations', Object.values(out.axe ?? {}).every((v: any) => v.length === 0) && (out.axeWidget ?? []).length === 0],
     ['the "Still there?" countdown ticks', Number(out.promptTextLater) < Number(out.promptText)], ['an unanswered prompt stops the session', out.stoppedWhenUnanswered === true],

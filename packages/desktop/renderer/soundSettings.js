@@ -13,6 +13,8 @@
     $('sndLead').addEventListener('change', () => save({ leadInSec: Math.round(+$('sndLead').value) }));
     $('sndPrevFocus').addEventListener('click', () => snd && FocusSounds.preview('focus', cur())); $('sndPrevBreak').addEventListener('click', () => snd && FocusSounds.preview('break', cur()));
     $('sndPrevCount').addEventListener('click', () => snd && FocusSounds.preview('countdown', cur()));
+    // Test: through the same player the timer uses (hidden sound window, or the extension's sound page); where there is none (the phone app), here.
+    $('sndTest').addEventListener('click', async () => { if (!snd) return; const r = await act('soundTest'); if (!r || !r.ok) FocusSounds.test(cur()); });
     $('sndFile').addEventListener('change', async () => { const f = $('sndFile').files[0]; $('sndFile').value = ''; if (!f) return; try { await save({ custom: await FocusSounds.readFile(f) }); } catch (e) { $('sndErr').textContent = e.message; } });
     $('sndRemove').addEventListener('click', () => snd && save({ custom: null, focusCue: snd.focusCue === 'custom' ? 'chime' : snd.focusCue, breakCue: snd.breakCue === 'custom' ? 'bell' : snd.breakCue }));
   }

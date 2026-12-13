@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - In side-by-side browser panes, each countdown keeps its own position, size and mode.
 
 ### Fixed
+- Countdown beats and phase sounds could stay silent at automatic changes (break coming, focus about to start): they are now planned a few seconds ahead on a fresh audio output instead of minutes ahead on one kept for hours, which could go silent after sleep or an output-device change. New "Test the timer sounds" button in Settings > Sounds plays through the same player. On the phone, the app now plays the same sounds while it is open on screen.
 - Windows: the Python challenge runner starts from a script file instead of a long command-line argument.
 - Floating timer in a break: the dial no longer shrinks or shifts off-centre, the countdown sits centred in the ring, and manual breaks no longer show the focus length. The expanded dial's ring progress updates again.
 

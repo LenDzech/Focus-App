@@ -43,6 +43,12 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
       chrome.runtime.sendMessage({ target: 'focus-sound', state: { phase: ph, nextAuto: n, sound: v.sound }, prevPhaseId: prev }).catch(() => {});
     } catch { /* sounds are optional */ }
   }
+  /** Settings > Sounds > Test: the countdown and a cue through the offscreen sound page, the same way transitions play. */
+  async function soundTest() {
+    if (!chrome.offscreen) return { ok: false, error: 'No sound page here' };
+    if (!(await chrome.offscreen.hasDocument?.())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['AUDIO_PLAYBACK'], justification: 'Gentle timer cues for Focus sessions and breaks' });
+    await new Promise(r => setTimeout(r, 150)); chrome.runtime.sendMessage({ target: 'focus-sound', test: focusCore.view().sound }).catch(() => {}); return { ok: true };
+  }
   const commit = () => { chrome.storage.local.set({ gateData: data }); publishTimer(); applySoon(); promptNotice(); soundTick(); if (!merging) pushSync(); };
   /** One notification per due-schedule prompt, with Start / Skip buttons; cleared when answered anywhere (app, popup, here). */
   function promptNotice() {
@@ -164,7 +170,7 @@ export async function startBackground({ chrome, now, browser = 'Chromium browser
     if (m?.type === 'yt' && fromPage) { let h = ''; try { h = new URL(String(sender?.url ?? sender?.tab?.url ?? '')).hostname; } catch {} return isYoutubeHost(h) ? ytMessage(m, typeof sender?.tab?.id === 'number' ? sender.tab.id : null) : { ok: false, error: 'Not available from web pages' }; }
     if (fromPage) return { ok: false, error: 'Not available from web pages' };
     if (m?.type === 'get') return { gate: effectiveGate(), status, now: now() };
-    if (m?.type === 'api') { if (m.name === 'state') return uiSnapshot();
+    if (m?.type === 'api') { if (m.name === 'state') return uiSnapshot(); if (m.name === 'soundTest') return soundTest();
       // The emergency bypass is reached only from the desktop app's Settings; a bypass started there still arrives here by sync.
       if (typeof m.name === 'string' && m.name.startsWith('emergency')) return { ok: false, error: 'The emergency bypass is only in the Focus desktop app, under Settings.' }; if (m.name === 'pipShow') { const ph = pipPhase(pipTimerNow(), now()); pipEvent({ type: 'show', startedAt: ph.id }); await injectActiveTab(); return { ok: ph.id !== null }; }
       const wasActive = focusCore.active, r = routeAction(core, focusCore, m.name, m.arg) ?? { ok: false, error: 'Unknown action' };
