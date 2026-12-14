@@ -108,8 +108,8 @@ window.renderQuiz = function (s) {
   const r = q.lastResult; $('resultCard').hidden = !r; if (!r) closeResult(false); if (r) { $('resultMsg').textContent = r.message; $('resultInvite').hidden = !r.inviteFresh; if (r.at !== lastResultAt) { lastResultAt = r.at; $('review').hidden = true; $('review').replaceChildren(); if (quizHere) { quizHere = false; openResult(); if (window.cheer) cheer(quizCheer(r)); } } }
   }
   // unlocks
-  const ul = $('unlockList'); ul.replaceChildren(); if (!q.unlocks.length) ul.append(E('li', { className: 'muted', textContent: 'No unlocks active.' }));
-  q.unlocks.forEach(u => ul.append(E('li', {}, E('span', { textContent: u.site === '*' ? 'All blocked sites' : u.site }), E('span', { className: 'chip ok', textContent: fmt(u.until - s.now) + ' left' }))));
+  const ul = $('unlockList'), mine = q.unlocks.filter(u => u.by !== 'challenge'); ul.replaceChildren(); if (!mine.length) ul.append(E('li', { className: 'muted', textContent: 'No unlocks active.' })); // challenge unlocks show on the Challenges tab
+  mine.forEach(u => ul.append(E('li', {}, E('span', { textContent: u.site === '*' ? 'All blocked sites' : u.site }), E('span', { className: 'chip ok', textContent: fmt(u.until - s.now) + ' left' }))));
 };
 
 })();

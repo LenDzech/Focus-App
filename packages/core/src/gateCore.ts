@@ -36,7 +36,9 @@ export const MAX_BANK = 2000;
 
 /** Everything about sites, questions, quizzes, unlocks and emergency bypass. Shared by the desktop app and the extension. */
 export interface GateData {
-  sites: SiteRule[]; sitesAt: number; unlocks: UnlockState; emergency: EmergencyState; interceptions: Interception[];
+  sites: SiteRule[]; sitesAt: number; unlocks: UnlockState;
+  /** What opened each site, so the Quiz tab lists quiz unlocks and the Challenges tab challenge ones (this device; unknown = quiz). */
+  unlockBy?: Record<string, 'quiz' | 'challenge' | 'practice'>; emergency: EmergencyState; interceptions: Interception[];
   bank: Question[]; deletedQ: Record<string, number>; materials: MaterialState; cooldown: CooldownState; cooldownAt: number;
   activeQuiz: QuizSession | null; lastQuiz: string[]; hardAttempt: 1 | 2; quizHistory: QuizEvent[]; lastResult: QuizResult | null;
   quizSettings: QuizSettings; settingsAt: number; epoch: number;
@@ -64,7 +66,7 @@ export interface QuizView {
   active: null | { mode: 'normal' | 'hard'; site: string; index: number; count: number; remainingMs: number; required: number | null; focusActive: boolean; question: { prompt: string; kind: 'mc' | 'short'; options?: string[] };
     /** At the checkpoint of a set under 30: every presented answer right; finish the rest or stop with the grace unlock. */
     checkpoint: null | { answered: number; remaining: number; total: number; passMark: number; graceMinutes: number; fullMinutes: number } };
-  lastResult: Omit<QuizResult, 'review'> | null; unlocks: { site: string; until: number }[];
+  lastResult: Omit<QuizResult, 'review'> | null; unlocks: { site: string; until: number; by: 'quiz' | 'challenge' | 'practice' }[];
   emergency: { hasPending: boolean; reason: string | null; waitRemainingMs: number; activeUntil: number | null };
 }
 const mmss = (ms: number) => { const s = Math.ceil(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -248,8 +250,8 @@ export class GateCore {
     const q = this.d.activeQuiz!, d = this.d, cfg = d.quizSettings;
     const bank = new Map(d.bank.map(x => [x.id, x])), total = q.questionIds.length, correct = scoreSession(q, bank), focus = q.focusActive || this.env.focus(), stopped = q.stoppedAt ?? null, siteMs = siteUnlockMsOf(cfg);
     const res = resolveQuiz({ correct, total, mode: q.mode, required: q.required ?? undefined, focusActive: focus, hardAttempt: q.hardAttempt, stoppedAfter: stopped ?? undefined });
-    if (res.unlock === 'all') d.unlocks = grantAllUnlock(d.unlocks, at, cfg.allUnlockMs); else if (res.unlock === 'site') d.unlocks = grantSiteUnlock(d.unlocks, q.site, at, siteMs);
-    else if (res.unlock === 'grace') d.unlocks = grantSiteUnlock(d.unlocks, q.site, at, DEFAULTS.graceUnlockMs);
+    if (res.unlock === 'all') d.unlocks = grantAllUnlock(d.unlocks, at, cfg.allUnlockMs); else if (res.unlock === 'site') { d.unlocks = grantSiteUnlock(d.unlocks, q.site, at, siteMs); d.unlockBy = { ...d.unlockBy, [q.site]: 'quiz' }; }
+    else if (res.unlock === 'grace') { d.unlocks = grantSiteUnlock(d.unlocks, q.site, at, DEFAULTS.graceUnlockMs); d.unlockBy = { ...d.unlockBy, [q.site]: 'quiz' }; }
     let cooldownStarted = false, hardRetryNext = false;
     if (res.verdict === 'cooldown') { d.cooldown = startCooldown(d.cooldown, at); d.cooldownAt = at; d.hardAttempt = 1; cooldownStarted = true; }
     else if (res.verdict === 'hard-retry') { d.hardAttempt = 2; hardRetryNext = true; }
@@ -287,7 +289,7 @@ export class GateCore {
   /** Called when every selected challenge is done. Unlocks only the requested site for the ordinary duration. */
   completeChallenges(site: string, r: { count: number; auto: number; unverified: number }): number {
     const why = this.challengeBlock(); if (why) throw new Error(why); if (!this.d.sites.some(x => x.domain === site)) throw new Error('Choose one of your blocked sites');
-    const at = this.now; this.d.unlocks = grantSiteUnlock(this.d.unlocks, site, at, siteUnlockMsOf(this.d.quizSettings));
+    const at = this.now; this.d.unlocks = grantSiteUnlock(this.d.unlocks, site, at, siteUnlockMsOf(this.d.quizSettings)); this.d.unlockBy = { ...this.d.unlockBy, [site]: 'challenge' };
     this.d.challengeHistory = [...this.d.challengeHistory, { at, site, count: r.count, auto: r.auto, unverified: r.unverified }].slice(-2000); this.env.commit(); return this.d.unlocks.siteUnlocks[site];
   }
   // ---- practice by skill (practiceBook.ts) ----
@@ -320,7 +322,7 @@ export class GateCore {
       if (!b.settings.unlockOnChecked) throw new Error('Practice unlocks are turned off.');
       const d = b.done.find(x => x.id === doneId); if (!d) throw new Error('That checked work is not recorded.'); if (d.unlockUsed) throw new Error('That checked work already earned its unlock.');
       if (!this.listed(site)) throw new Error('Choose one of your blocked sites');
-      this.d.unlocks = grantSiteUnlock(this.d.unlocks, site, now, siteUnlockMsOf(this.d.quizSettings)); d.unlockUsed = true; return true;
+      this.d.unlocks = grantSiteUnlock(this.d.unlocks, site, now, siteUnlockMsOf(this.d.quizSettings)); this.d.unlockBy = { ...this.d.unlockBy, [site]: 'practice' }; d.unlockUsed = true; return true;
     });
   }
   recordPractice(rec: PracticeRecord) { if (!this.d.practiceSessions.some(p => p.id === rec.id)) { this.d.practiceSessions = [...this.d.practiceSessions, rec].slice(-2000); this.env.commit(); } }
@@ -341,7 +343,7 @@ export class GateCore {
       active: aq && cur ? { mode: aq.mode, site: aq.site, index: aq.index, count: aq.questionIds.length, remainingMs: Math.min(DEFAULTS.questionSec * 1000, Math.max(0, aq.deadline - now)), required: aq.required, focusActive: aq.focusActive, question: aq.awaiting ? { prompt: '', kind: cur.kind } : { prompt: cur.prompt, kind: cur.kind, options: cur.options },
         checkpoint: aq.awaiting ? { answered: aq.index, remaining: aq.questionIds.length - aq.index, total: aq.questionIds.length, passMark: Math.floor((85 * aq.questionIds.length + 99) / 100), graceMinutes: Math.round(DEFAULTS.graceUnlockMs / MIN), fullMinutes: Math.round(siteUnlockMsOf(d.quizSettings) / MIN) } : null } : null,
       lastResult: d.lastResult ? lastResult : null,
-      unlocks: [...(d.unlocks.allUnlockUntil && d.unlocks.allUnlockUntil > now ? [{ site: '*', until: d.unlocks.allUnlockUntil }] : []), ...Object.entries(d.unlocks.siteUnlocks).filter(([, u]) => u > now).map(([site, until]) => ({ site, until }))],
+      unlocks: [...(d.unlocks.allUnlockUntil && d.unlocks.allUnlockUntil > now ? [{ site: '*', until: d.unlocks.allUnlockUntil, by: 'quiz' as const }] : []), ...Object.entries(d.unlocks.siteUnlocks).filter(([, u]) => u > now).map(([site, until]) => ({ site, until, by: d.unlockBy?.[site] ?? 'quiz' as const }))],
       emergency: { hasPending: !!d.emergency.pending, reason: d.emergency.pending?.reason ?? null, waitRemainingMs: waitRemainingMs(d.emergency, now), activeUntil: isBypassActive(d.emergency, now) ? d.emergency.activeUntil : null },
     };
   }

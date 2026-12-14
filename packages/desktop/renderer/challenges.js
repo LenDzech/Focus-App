@@ -7,7 +7,7 @@ const kindLabel = { code: 'Code', math: 'Math', networking: 'Networking', other:
 async function chPull(force) {
   if (chBusy && !force) return; chBusy = true;
   try { const r = await api.action('challengeState'), st = await api.action('studyState'); if (!r.ok || !st.ok) return; ch = r.value; ch.materials = st.value.materials;
-    const sig = JSON.stringify({ l: ch.line, g: ch.getLink, rm: ch.reminder, ru: ch.reuse, r: ch.ready + (ch.reason || ''), e: ch.eligible, p: ch.pool, d: ch.drafts, run: ch.run && ch.run.items.map(i => [i.id, i.done && i.done.method, i.attemptsLeft]), a: ch.run && ch.run.allDone, b: ch.run && ch.run.block, c: ch.count, m: ch.materials.map(m => m.id + (m.challenge ? m.challenge.enabled : '')), s: sites });
+    const sig = JSON.stringify({ o: ch.opened, l: ch.line, g: ch.getLink, rm: ch.reminder, ru: ch.reuse, r: ch.ready + (ch.reason || ''), e: ch.eligible, p: ch.pool, d: ch.drafts, run: ch.run && ch.run.items.map(i => [i.id, i.done && i.done.method, i.attemptsLeft]), a: ch.run && ch.run.allDone, b: ch.run && ch.run.block, c: ch.count, m: ch.materials.map(m => m.id + (m.challenge ? m.challenge.enabled : '')), s: sites });
     if (force || sig !== chSig) { chSig = sig; draw(); } } finally { chBusy = false; }
 }
 window.renderChallenges = s => { sites = JSON.stringify(s.sites); const p = $('view-challenges'); if (p && !p.hidden) chPull(false); };
@@ -21,6 +21,7 @@ $('runFinish').addEventListener('click', async () => { const r = await api.actio
 
 function draw() {
   if (document.activeElement !== $('chalCount')) $('chalCount').value = ch.count;
+  drawOpen();
   const busy = !!ch.run; $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.line; $('chalGet').hidden = busy || !ch.getLink; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
   if (changed(sel, sites)) { sel.replaceChildren(...list.map(x => Q('option', { value: x.domain, textContent: x.domain }))); if (cur) sel.value = cur; }
   $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawChatbot(); drawDrafts(); drawSettings();
@@ -101,6 +102,18 @@ function drawDrafts() {
     const act = Q('button', { className: 'btn primary', textContent: `Activate ${d.items.length}`, disabled: !d.items.length }), dis = Q('button', { className: 'btn', textContent: 'Discard' }), err = Q('p', { className: 'err', role: 'alert' });
     act.onclick = async () => { const r = await api.action('challengeDraftActivate', d.id); if (r.ok) chPull(true); else err.textContent = r.error; }; dis.onclick = async () => { await api.action('challengeDraftDiscard', d.id); chPull(true); }; w.append(ul, Q('div', { className: 'form' }, act, dis), err); box.append(w); });
 }
+
+// Sites opened by challenges: a green strip each, with a live countdown (quiz unlocks stay on the Quiz tab)
+const leftOf = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function drawOpen() {
+  const box = $('chalOpen'); if (!changed(box, JSON.stringify(ch.opened || []))) return; box.replaceChildren();
+  (ch.opened || []).forEach(o => { const back = new Date(o.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), bar = Q('div', { className: 'bar' }, Q('i')), left = Q('span', { className: 'left' });
+    const row = Q('div', { className: 'ulk-open' }, Q('span', { className: 'dot' }), Q('div', { className: 't' }, Q('b', { textContent: `${o.site} is open` }), Q('span', { className: 'muted', textContent: ` · blocked again at ${back}` }), bar), left);
+    row.dataset.until = o.until; row.dataset.total = o.total; row.setAttribute('role', 'timer'); row.setAttribute('aria-label', `${o.site} is open until ${back}`); bar.setAttribute('aria-hidden', 'true'); row.querySelector('.dot').setAttribute('aria-hidden', 'true'); box.append(row); });
+  tickOpen();
+}
+function tickOpen() { const now = Date.now(); let gone = false; document.querySelectorAll('#chalOpen .ulk-open').forEach(r => { const u = +r.dataset.until, ms = u - now; if (ms <= 0) { gone = true; return; } r.querySelector('.left').textContent = leftOf(ms); r.querySelector('.bar i').style.width = `${Math.max(0, Math.min(100, (ms / +r.dataset.total) * 100))}%`; }); if (gone) chPull(true); }
+setInterval(tickOpen, 1000);
 
 // Settings > Challenges: when done challenges come back, and the hourly reminder
 function drawSettings() {

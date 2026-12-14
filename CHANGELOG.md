@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Unlock countdowns: a site opened by challenges shows a green strip with a live countdown on the Challenges tab ("youtube.com is open · blocked again at 10:21 AM", time left, a shrinking bar); quiz unlocks stay in the Quiz tab's Active unlocks. On the Sites tab, unlocked sites move to the top with "unlocked · 58:17 left" under the name, then return to their place.
 - Challenges: done challenges come back on their own, only to fill a gap when there aren't enough new ones: from materials added in the last 14 days, after 7 days (3 if you struggled), at most 1 per set, struggled ones first. All four numbers can be changed in Settings > Challenges.
 - "Make a variant" replaces "Add something new": copies a chatbot prompt with the done challenge and its material; the pasted variant (same skill, different details, with the chatbot's working) goes to review and is refused if it isn't really different. One variant per challenge.
 - Challenge reminder: every hour from 8 AM to 8 PM while challenges are waiting, never during a focus session; on by default, with a switch and "Pause for today".
