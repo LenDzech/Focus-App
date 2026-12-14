@@ -64,7 +64,7 @@ function showCompat(items) {
 }
 api.getCompat().then(showCompat); setInterval(() => api.getCompat().then(showCompat), 60_000);
 
-api.onOpen(({ view, site }) => { if (view === 'practice') { select('practice'); setTimeout(() => window.renderPractice && window.renderPractice(), 0); return; } select('quiz'); if (site) window.setQuizSite && window.setQuizSite(site); if (view === 'challenge') select('challenges'); });
+api.onOpen(({ view, site }) => { if (view === 'challenges') { select('challenges'); return; } if (view === 'practice') { select('practice'); setTimeout(() => window.renderPractice && window.renderPractice(), 0); return; } select('quiz'); if (site) window.setQuizSite && window.setQuizSite(site); if (view === 'challenge') select('challenges'); });
 
 // ---- Settings > Emergency bypass: a typed reason, a five-minute wait, then an explicit confirmation (the core checks all three) ----
 const emLabel = () => $('emMs').selectedOptions[0].textContent;

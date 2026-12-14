@@ -7,23 +7,23 @@ const kindLabel = { code: 'Code', math: 'Math', networking: 'Networking', other:
 async function chPull(force) {
   if (chBusy && !force) return; chBusy = true;
   try { const r = await api.action('challengeState'), st = await api.action('studyState'); if (!r.ok || !st.ok) return; ch = r.value; ch.materials = st.value.materials;
-    const sig = JSON.stringify({ r: ch.ready + (ch.reason || ''), e: ch.eligible, p: ch.pool, d: ch.drafts, run: ch.run && ch.run.items.map(i => [i.id, i.done && i.done.method, i.attemptsLeft]), a: ch.run && ch.run.allDone, b: ch.run && ch.run.block, c: ch.count, m: ch.materials.map(m => m.id + (m.challenge ? m.challenge.enabled : '')), s: sites });
+    const sig = JSON.stringify({ l: ch.line, g: ch.getLink, rm: ch.reminder, ru: ch.reuse, r: ch.ready + (ch.reason || ''), e: ch.eligible, p: ch.pool, d: ch.drafts, run: ch.run && ch.run.items.map(i => [i.id, i.done && i.done.method, i.attemptsLeft]), a: ch.run && ch.run.allDone, b: ch.run && ch.run.block, c: ch.count, m: ch.materials.map(m => m.id + (m.challenge ? m.challenge.enabled : '')), s: sites });
     if (force || sig !== chSig) { chSig = sig; draw(); } } finally { chBusy = false; }
 }
 window.renderChallenges = s => { sites = JSON.stringify(s.sites); const p = $('view-challenges'); if (p && !p.hidden) chPull(false); };
 document.addEventListener('click', e => { if (e.target && e.target.id === 'tab-challenges') setTimeout(() => chPull(true), 0); });
 $('chalStart').addEventListener('click', async () => { const r = await api.action('challengeStart', { site: $('chalSite').value }); $('chalErr').textContent = r.ok ? '' : r.error; chPull(true); });
 $('chalCount').addEventListener('change', async () => { const r = await api.action('settings', { challengeCount: +$('chalCount').value }); $('chalErr').textContent = r.ok ? '' : r.error; chPull(true); });
+// "Get challenges": to where challenges are added (the chatbot buttons of a switched-on material, or the Materials tab to switch one on)
+$('chalGet').addEventListener('click', e => { e.preventDefault(); const b = document.querySelector('#chMats button'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } else if (window.selectTab) window.selectTab('materials'); else document.getElementById('tab-materials')?.click(); });
 $('runAbandon').addEventListener('click', async () => { for (const k of Object.keys(fb)) delete fb[k]; await api.action('challengeAbandon'); chPull(true); });
 $('runFinish').addEventListener('click', async () => { const r = await api.action('challengeFinish'); $('runErr').textContent = r.ok ? '' : r.error; chPull(true); });
 
 function draw() {
   if (document.activeElement !== $('chalCount')) $('chalCount').value = ch.count;
-  const chips = $('chalChips'), busy = !!ch.run; chips.replaceChildren(Q('span', { className: 'chip' + (busy ? ' info' : ch.ready ? ' ok' : ' warn'), textContent: busy ? 'Set in progress' : ch.ready ? 'Ready' : 'Not available right now' }));
-  if (!busy) chips.append(Q('span', { className: 'chip', textContent: `${ch.eligible} usable challenge${ch.eligible === 1 ? '' : 's'}` }));
-  $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.ready ? '' : ch.reason || ''; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
+  const busy = !!ch.run; $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.line; $('chalGet').hidden = busy || !ch.getLink; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
   if (changed(sel, sites)) { sel.replaceChildren(...list.map(x => Q('option', { value: x.domain, textContent: x.domain }))); if (cur) sel.value = cur; }
-  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawChatbot(); drawDrafts();
+  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawChatbot(); drawDrafts(); drawSettings();
 }
 function drawRun() {
   const run = ch.run; $('runCard').hidden = !run; if (!run) return; $('runTitle').textContent = `Your challenges (unlocking ${run.site})`;
@@ -59,9 +59,14 @@ function drawPool() {
   const ul = $('poolList'); if (!changed(ul, JSON.stringify(ch.pool))) return; ul.replaceChildren(); if (!ch.pool.length) ul.append(Q('li', { className: 'muted', textContent: 'No challenges yet. Turn on challenges for a material, then generate or write some.' }));
   ch.pool.forEach(c => { const li = Q('li', { className: 'matrow' }), info = Q('div', {}, Q('strong', { textContent: c.title }), Q('div', { className: 'muted', textContent: `${kindLabel[c.kind]} · ${gradeLabel[c.grading]}${c.material ? ` · ${c.material}` : ''}${c.additions ? ` · ${c.additions} addition(s)` : ''}${c.used ? ' · used before' : ''}${c.enabled ? '' : ' · material switched off'}` }));
     const rm = Q('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove challenge ${c.title}`); rm.onclick = async () => { await api.action('challengeRemove', c.id); chPull(true); }; const box = Q('div', { className: 'rowbtns' }, rm);
-    if (c.used) { const add = Q('button', { className: 'btn', textContent: 'Add something new' }); add.setAttribute('aria-label', `Add something new to ${c.title}`);
-      add.onclick = () => { const t = Q('textarea', { rows: 2 }), ok = Q('button', { className: 'btn primary', textContent: 'Save addition' }), err = Q('span', { className: 'err', role: 'alert' }); t.setAttribute('aria-label', 'The new part to add'); box.replaceChildren(t, ok, err); t.focus();
-        ok.onclick = async () => { const r = await api.action('challengeAddition', { id: c.id, text: t.value }); if (r.ok) { ul.__sig = ''; chPull(true); } else err.textContent = r.error; }; }; box.prepend(add); }
+    if (c.variant === 'can' || c.variant === 'pending') { const cp = Q('button', { className: 'btn', textContent: 'Make a variant' }), ps = Q('button', { className: 'btn', textContent: 'Paste variant' });
+      cp.dataset.help = 'chVariantTip'; cp.setAttribute('aria-describedby', 'chVariantTip'); cp.setAttribute('aria-label', `Make a variant: ${c.title}`); ps.setAttribute('aria-label', `Paste variant: ${c.title}`);
+      const msg = Q('span', { className: 'muted', role: 'status' }); cp.onclick = async () => { const r = await api.action('challengeVariantPrompt', c.id); if (!r.ok) { msg.textContent = r.error; return; } await api.action('copyText', r.value.text); msg.textContent = 'Copied.'; };
+      ps.onclick = () => { const t = Q('textarea', { rows: 6 }), ok = Q('button', { className: 'btn primary', textContent: 'Read variant' }), cancel = Q('button', { className: 'btn', textContent: 'Cancel' }), err = Q('span', { className: 'err', role: 'alert' }); t.setAttribute('aria-label', `Paste the chatbot's answer for a variant of ${c.title}`);
+        box.replaceChildren(t, Q('div', { className: 'form' }, ok, cancel), err); t.focus(); cancel.onclick = () => { ul.__sig = ''; drawPool(); };
+        ok.onclick = async () => { const r = await api.action('challengeVariantPaste', { id: c.id, text: t.value }); if (r.ok) { ul.__sig = ''; chPull(true); setTimeout(() => $('chDraftCard') && $('chDraftCard').scrollIntoView({ block: 'nearest' }), 300); } else err.textContent = r.error; }; };
+      box.prepend(cp, ps, msg); if (c.variant === 'pending') box.append(Q('span', { className: 'chip info', textContent: 'Variant waiting for review' })); }
+    else if (c.variant === 'added') box.prepend(Q('span', { className: 'chip ok', textContent: 'Variant added' }));
     li.append(info, box); ul.append(li); });
 }
 const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
@@ -90,10 +95,23 @@ $('chPasteRead').addEventListener('click', async () => {
 });
 function drawDrafts() {
   const box = $('chDrafts'); $('chDraftCard').hidden = !ch.drafts.length; if (!changed(box, JSON.stringify(ch.drafts))) return; box.replaceChildren();
-  ch.drafts.forEach(d => { const w = Q('div', { className: 'draft' }); w.append(Q('h3', { textContent: `${d.name} · ${d.items.length} challenge(s)` }), Q('p', { className: 'muted', textContent: d.provider.kind === 'chatbot' ? 'Pasted from a chatbot. Check each challenge before adding it.' : `Made by ${d.provider.kind === 'local' ? 'a model on this computer' : d.provider.host} (${d.provider.model})` }));
+  ch.drafts.forEach(d => { const w = Q('div', { className: 'draft' }); w.append(Q('h3', { textContent: `${d.name} · ${d.items.length} challenge(s)` }), Q('p', { className: 'muted', textContent: d.variantOf ? `A variant of "${d.variantOf}", pasted from a chatbot. Check the answer before adding it.` : d.provider.kind === 'chatbot' ? 'Pasted from a chatbot. Check each challenge before adding it.' : `Made by ${d.provider.kind === 'local' ? 'a model on this computer' : d.provider.host} (${d.provider.model})` }));
     d.warnings.forEach(x => w.append(Q('p', { className: 'muted', textContent: x }))); if (d.dropped.length) w.append(Q('details', {}, Q('summary', { textContent: `${d.dropped.length} suggestion(s) were dropped` }), Q('ul', { className: 'list' }, ...d.dropped.slice(0, 15).map(x => Q('li', { className: 'muted', textContent: `${x.reason}${x.title ? `: ${x.title}` : ''}` })))));
     const ul = Q('ul', { className: 'dqs' }); d.items.forEach((x, i) => { const rm = Q('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove ${x.title}`); rm.onclick = async () => { await api.action('challengeDraftRemove', { id: d.id, index: i }); chPull(true); }; ul.append(Q('li', { className: 'dq' }, Q('strong', { textContent: x.title }), ' ', Q('span', { className: 'chip', textContent: `${kindLabel[x.kind]} · ${gradeLabel[x.grading]}` }), Q('div', { className: 'form' }, rm))); });
     const act = Q('button', { className: 'btn primary', textContent: `Activate ${d.items.length}`, disabled: !d.items.length }), dis = Q('button', { className: 'btn', textContent: 'Discard' }), err = Q('p', { className: 'err', role: 'alert' });
     act.onclick = async () => { const r = await api.action('challengeDraftActivate', d.id); if (r.ok) chPull(true); else err.textContent = r.error; }; dis.onclick = async () => { await api.action('challengeDraftDiscard', d.id); chPull(true); }; w.append(ul, Q('div', { className: 'form' }, act, dis), err); box.append(w); });
 }
+
+// Settings > Challenges: when done challenges come back, and the hourly reminder
+function drawSettings() {
+  const r = ch.reuse, map = { chRecent: 'recentDays', chWait: 'waitDays', chStruggle: 'struggleDays', chPerSet: 'perSet' }; if (!r) return;
+  for (const [id, k] of Object.entries(map)) if (document.activeElement !== $(id)) $(id).value = r[k];
+  const m = ch.reminder; $('chRemOn').checked = m.on; $('chRemPause').disabled = !m.on; $('chRemPause').textContent = m.pausedToday ? 'Resume today' : 'Pause for today';
+  $('chRemState').textContent = !m.on ? 'The challenge reminder is off.' : m.pausedToday ? 'Paused for the rest of today.' : m.waiting.inSet ? `${m.waiting.inSet} challenge(s) left in your current set.` : m.waiting.ready ? `${m.waiting.ready} new challenge(s) ready.` : 'Nothing is waiting right now.';
+}
+$('chSetCard').addEventListener('toggle', () => { if ($('chSetCard').open) chPull(true); });
+$('chReuseSave').addEventListener('click', async () => { const reuse = { recentDays: +$('chRecent').value, waitDays: +$('chWait').value, struggleDays: +$('chStruggle').value, perSet: +$('chPerSet').value };
+  const r = await api.action('settings', { reuse }); $('chReuseErr').textContent = r.ok ? '' : r.error; $('chReuseMsg').textContent = r.ok ? 'Saved.' : ''; chPull(true); });
+$('chRemOn').addEventListener('change', async () => { await api.action('challengeReminder', $('chRemOn').checked); chPull(true); });
+$('chRemPause').addEventListener('click', async () => { await api.action('challengeReminderPause', !ch.reminder.pausedToday); chPull(true); });
 })();

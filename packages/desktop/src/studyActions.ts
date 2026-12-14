@@ -21,7 +21,8 @@ export async function handleStudyAction(s: StudyService, name: string, a: any, e
       case 'challengePrompt': return { ok: true, value: extra.ch!.chatbotPrompt(a) }; case 'challengePaste': return { ok: true, value: extra.ch!.pasteChallenges(a.materialId, a.text) };
       case 'challengeGenerate': return { ok: true, value: await extra.ch!.generate(a.id, { count: Number(a.count) || 3, consent: a.consent === true }) };
       case 'challengeAdd': return { ok: true, value: extra.ch!.addManual(a.materialId, a.input) }; case 'challengeRemove': extra.ch!.remove(a); return { ok: true };
-      case 'challengeAddition': extra.ch!.addAddition(a.id, a.text); return { ok: true };
+      case 'challengeVariantPrompt': return { ok: true, value: extra.ch!.variantPrompt(a) }; case 'challengeVariantPaste': return { ok: true, value: extra.ch!.pasteVariant(a.id, a.text) };
+      case 'challengeReminder': extra.ch!.setReminder(!!a); return { ok: true }; case 'challengeReminderPause': extra.ch!.pauseReminderToday(!!a); return { ok: true };
       case 'challengeDraftRemove': extra.ch!.removeDraftItem(a.id, a.index); return { ok: true }; case 'challengeDraftDiscard': extra.ch!.discardDraft(a); return { ok: true }; case 'challengeDraftActivate': return { ok: true, value: extra.ch!.activateDraft(a) };
       case 'challengeStart': extra.ch!.start(a.site); return { ok: true }; case 'challengeAbandon': extra.ch!.abandon(); return { ok: true };
       case 'challengeSubmit': return { ok: true, value: await extra.ch!.submit(a.id, { text: a.text, code: a.code, file: a.file }) }; case 'challengeFinish': return { ok: true, value: extra.ch!.finish() };

@@ -21,6 +21,7 @@ import { type SessionRecord } from './history';
 import { type Schedule } from './schedule';
 import { type PracticeRecord } from './practice'; import { type PracticeBook, type PTask, type CheckResult, emptyPracticeBook, normalizeBook, newId, runChecks, isCheckable } from './practiceBook';
 import { type SyncState, canon, mergeSync, toSync } from './sync';
+import { type ReuseRules, DEFAULT_REUSE, validateReuse } from './challenges';
 import { type YtPlaylist, addYtPlaylist, removeYtPlaylist, recordYtInfo, activeYt, ytView } from './ytPlaylists';
 export type { Interception };
 
@@ -28,8 +29,8 @@ export type UnlockKind = 'site' | 'all' | 'grace' | 'none';
 export interface QuizEvent { at: number; mode: 'normal' | 'hard'; site: string; correct: number; total: number; verdict: string; unlock?: UnlockKind }
 export interface ReviewItem { prompt: string; kind: 'mc' | 'short'; options?: string[]; yourAnswer: string | null; correctAnswer: string; correct: boolean; explanation: string; source?: string }
 export interface QuizResult { at: number; mode: 'normal' | 'hard'; site: string; correct: number; total: number; required: number | null; verdict: string; unlock: UnlockKind; answered?: number; batchFinished?: boolean; inviteFresh?: boolean; cooldownStarted: boolean; hardRetryNext: boolean; message: string; review: ReviewItem[] }
-export interface QuizSettings { quizLength: number; siteUnlockMs: number; allUnlockMs: number; challengeCount: number }
-export const defaultQuizSettings = (): QuizSettings => ({ quizLength: 20, siteUnlockMs: DEFAULTS.siteUnlockMs, allUnlockMs: DEFAULTS.allUnlockMs, challengeCount: 3 });
+export interface QuizSettings { quizLength: number; siteUnlockMs: number; allUnlockMs: number; challengeCount: number; reuse: ReuseRules }
+export const defaultQuizSettings = (): QuizSettings => ({ quizLength: 20, siteUnlockMs: DEFAULTS.siteUnlockMs, allUnlockMs: DEFAULTS.allUnlockMs, challengeCount: 3, reuse: { ...DEFAULT_REUSE } });
 export interface ChallengeEvent { at: number; site: string; count: number; auto: number; unverified: number }
 export const MAX_BANK = 2000;
 
@@ -84,7 +85,7 @@ export class GateCore {
   bankRev = 0;
   /** Set by the desktop app when enough challenges are ready; never inferred here and never synced. */
   challengesReady = false;
-  constructor(public d: GateData, private env: GateEnv) { d.quizSettings = { ...defaultQuizSettings(), ...d.quizSettings }; d.challengeHistory ??= []; d.practiceSessions ??= []; d.ytPlaylists ??= []; }
+  constructor(public d: GateData, private env: GateEnv) { d.quizSettings = { ...defaultQuizSettings(), ...d.quizSettings }; d.quizSettings.reuse = { ...DEFAULT_REUSE, ...d.quizSettings.reuse }; d.challengeHistory ??= []; d.practiceSessions ??= []; d.ytPlaylists ??= []; }
   private get now() { return this.env.now(); }
 
   /** Settles lapsed quiz questions, expired unlocks and the clock guard. Returns true when state needs saving. */
@@ -125,7 +126,7 @@ export class GateCore {
   }
   // ---- settings ----
   validateQuizSettings(p: Partial<QuizSettings>): QuizSettings {
-    const n = { ...this.d.quizSettings, ...p }; validateQuizLength(n.quizLength); if (!Number.isInteger(n.challengeCount) || n.challengeCount < 3 || n.challengeCount > 10) throw new RangeError('Challenges per unlock must be 3-10');
+    const n = { ...this.d.quizSettings, ...p }; validateQuizLength(n.quizLength); if (!Number.isInteger(n.challengeCount) || n.challengeCount < 3 || n.challengeCount > 10) throw new RangeError('Challenges per unlock must be 3-10'); n.reuse = { ...DEFAULT_REUSE, ...n.reuse }; if (p.reuse || p.challengeCount !== undefined) { if (p.challengeCount !== undefined && !p.reuse) n.reuse.perSet = Math.min(n.reuse.perSet, n.challengeCount); validateReuse(n.reuse, n.challengeCount); }
     if (!(n.siteUnlockMs >= DEFAULTS.minSiteUnlockMs && n.siteUnlockMs <= MAX_UNLOCK_MS)) throw new RangeError('The normal unlock must be 1 to 3 hours'); if (!(n.allUnlockMs >= MIN && n.allUnlockMs <= MAX_UNLOCK_MS)) throw new RangeError('Unlock duration must be 1 minute to 3 hours'); return n;
   }
   updateQuizSettings(p: Partial<QuizSettings>) { this.d.quizSettings = this.validateQuizSettings(p); this.d.settingsAt = this.now; this.env.commit(); }

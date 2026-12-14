@@ -7,7 +7,9 @@ export type ChallengeSpec =
   | { grading: 'answer'; answers: string[] }
   | { grading: 'match'; patterns: string[] }
   | { grading: 'evidence'; instructions: string };
-export interface Challenge { id: string; kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec; source?: string; sourceHashes: string[]; materialId?: string; usedBefore: boolean; additionsAt: number[]; additions: { at: number; text: string }[]; createdAt: number }
+export interface Challenge { id: string; kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec; source?: string; sourceHashes: string[]; materialId?: string; usedBefore: boolean; additionsAt: number[]; additions: { at: number; text: string }[]; createdAt: number;
+  /** When it was last given in a set, whether you struggled the last time you did it, and its one variant (or what it is a variant of). */
+  lastAt?: number; struggled?: boolean; variantOf?: string; variantId?: string }
 export type ChallengeInput = { kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec; source?: string };
 export interface Completion { challengeId: string; at: number; method: 'auto' | 'unverified'; detail: string }
 export interface ChallengeRun { id: string; site: string; challengeIds: string[]; startedAt: number; done: Record<string, Completion>; attempts: Record<string, number> }
@@ -84,4 +86,40 @@ export function parseGeneratedChallenges(raw: string, kinds: ChallengeKind[], so
     if (!v.ok) { dropped.push({ reason: v.error, title }); continue; } if (!kinds.includes(v.value.kind)) { dropped.push({ reason: `Kind "${v.value.kind}" was not enabled for this material`, title }); continue; }
     const k = normalizeText(v.value.title); if (seen.has(k)) { dropped.push({ reason: 'Duplicate title', title }); continue; } seen.add(k); out.push(v.value); }
   return { challenges: out, dropped };
+}
+
+/** "Make a variant": one new version of a done challenge, from any chatbot. Same skill and kind, different details, strictly inside the material. */
+function specJson(c: { kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec }) {
+  const s = c.spec, base = { kind: c.kind, title: c.title, prompt: c.prompt };
+  return s.grading === 'code' ? { ...base, language: s.language, fn: s.fn, starter: s.starter, cases: s.cases.map(x => ({ args: x.args, expected: x.expected })) }
+    : s.grading === 'answer' ? { ...base, answers: s.answers } : s.grading === 'match' ? { ...base, patterns: s.patterns } : { ...base, instructions: s.instructions };
+}
+export function chatbotVariantPrompt(o: { name: string; chunks?: Chunk[]; topic?: string; original: { kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec } }): { text: string; truncated: boolean } {
+  const base = chatbotChallengePrompt({ name: o.name, chunks: o.chunks, topic: o.topic, count: 1, kinds: [o.original.kind] }), i = base.text.indexOf('\nUse ONLY the material below') >= 0 ? base.text.indexOf('\nUse ONLY the material below') : base.text.indexOf('\nThe topic is:');
+  const head = `I'm studying "${o.name}" and use an app called Focus that checks my answers. I already did the challenge below. Write ONE variant of it: the same skill and the same kind, with different details (numbers, addresses, names, ports, values or test cases) so the answer is different and can't be copied from the original. Stay strictly inside the material: do not bring in other topics. Then show how you worked out the answer so I can check it.
+The original challenge:
+${JSON.stringify(specJson(o.original))}
+Reply with JSON only, in one code block, in this shape: {"variant": { same fields as the original, with the new details }, "working": "how you got the answer, step by step"}.
+Shapes Focus accepts (use only this kind: ${o.original.kind}):
+${RULES.split('\n').slice(1).join('\n')}`;
+  return { text: `${head}${base.text.slice(i)}`, truncated: base.truncated };
+}
+const norm = (x: unknown) => normalizeText(typeof x === 'string' ? x : JSON.stringify(x));
+/** Reads the pasted variant (without AI). Refused unless it is really different from the original: a different answer, other output lines or other test cases. */
+export function parseVariant(raw: string, original: { kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec }, sourceName: string): { challenge: ChallengeInput; working: string } {
+  const t = String(raw ?? '').trim(); if (t.length < 2) throw new Error('Paste the chatbot\'s answer first.'); if (t.length > 200_000) throw new Error('That is too long to be a chatbot answer.');
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t); let body = fence ? fence[1] : t; const a = body.indexOf('{'), b = body.lastIndexOf('}'); if (a >= 0 && b > a) body = body.slice(a, b + 1);
+  let data: any; try { data = JSON.parse(body); } catch { throw new Error('Focus could not find a variant in that text. Paste the chatbot\'s whole answer, including the part in { }.'); }
+  const item = data?.variant ?? (Array.isArray(data?.challenges) ? data.challenges[0] : data), working = typeof data?.working === 'string' ? data.working.trim().slice(0, 3000) : '';
+  const v = validateChallengeInput({ ...item, source: sourceName }); if (!v.ok) throw new Error(`The variant can't be used: ${v.error.replace(/\.$/, '')}.`);
+  const c = v.value; if (c.kind !== original.kind) throw new Error(`The variant must be a ${original.kind} challenge, like the original.`);
+  const os = original.spec, ns = c.spec; let same = normalizeText(c.prompt) === normalizeText(original.prompt);
+  if (os.grading === 'answer' && ns.grading === 'answer') { const o = new Set(os.answers.map(norm)); same ||= ns.answers.some(x => o.has(norm(x))); }
+  else if (os.grading === 'match' && ns.grading === 'match') { const o = new Set(os.patterns.map(norm)); same ||= ns.patterns.every(x => o.has(norm(x))); }
+  else if (os.grading === 'code' && ns.grading === 'code') { const o = new Set(os.cases.map(x => norm({ a: x.args, e: x.expected }))); same ||= ns.cases.every(x => o.has(norm({ a: x.args, e: x.expected }))); }
+  else if (os.grading === 'evidence' && ns.grading === 'evidence') same ||= normalizeText(ns.instructions) === normalizeText(os.instructions) && normalizeText(c.prompt).slice(0, 200) === normalizeText(original.prompt).slice(0, 200);
+  else if (os.grading !== ns.grading) throw new Error('The variant must be checked the same way as the original.');
+  if (same) throw new Error(os.grading === 'answer' ? 'This variant has the same answer as the original. Ask the chatbot for different details.' : os.grading === 'match' ? 'This variant expects the same output lines as the original. Ask the chatbot for different details.' : os.grading === 'code' ? 'This variant has the same test cases as the original. Ask the chatbot for different details.' : 'This variant is the same task as the original. Ask the chatbot for different details.');
+  if (normalizeText(c.title) === normalizeText(original.title)) c.title = `${c.title.slice(0, 68)} (variant)`;
+  return { challenge: c, working };
 }

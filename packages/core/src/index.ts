@@ -18,3 +18,4 @@ export * from './screenCheck';
 export * from './cheers';
 export * from './pairing';
 export * from './ytPlaylists';
+export * from './challengeReminder';

@@ -62,7 +62,7 @@ export class Engine {
   stop(o: 'stopped' | 'idle-stopped' = 'stopped') { this.focus.stop(o); }
   acceptBreak(ms?: number) { this.focus.acceptBreak(ms); } declineBreak() { this.focus.declineBreak(); } endBreak() { this.focus.endBreak(); }
   updateSettings(p: Partial<Settings & C.QuizSettings & C.FocusSettings>) {
-    const { quizLength, siteUnlockMs, allUnlockMs, challengeCount, focusMs, rewindMs, ...rest } = p, n = { ...this.s.settings, ...rest } as Settings;
+    const { quizLength, siteUnlockMs, allUnlockMs, challengeCount, reuse, focusMs, rewindMs, ...rest } = p, n = { ...this.s.settings, ...rest } as Settings;
     if (!['system', 'light', 'dark'].includes(n.theme)) throw new RangeError('Invalid theme');
     if (!['calm', 'bold'].includes(n.style)) throw new RangeError('Invalid style'); if (!['default', 'indigo', 'blush'].includes(n.palette)) throw new RangeError('Invalid accent palette');
     if (!['accent', 'blend'].includes(n.breakRing)) throw new RangeError('Invalid break ring');
@@ -74,7 +74,7 @@ export class Engine {
     if (!(Number.isInteger(n.autoIdleMin) && n.autoIdleMin * C.MIN >= C.AUTO_IDLE_MIN_MS && n.autoIdleMin * C.MIN <= C.AUTO_IDLE_MAX_MS)) throw new RangeError('The inactivity time must be 5-240 minutes');
     if (n.remindersPausedDay !== null && n.remindersPausedDay !== this.today()) throw new RangeError('Reminders can only be paused for today');
     const pick = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
-    const q = pick({ quizLength, siteUnlockMs, allUnlockMs, challengeCount }), f = pick({ focusMs, rewindMs });
+    const q = pick({ quizLength, siteUnlockMs, allUnlockMs, challengeCount, reuse }), f = pick({ focusMs, rewindMs });
     if (Object.keys(q).length) this.core.validateQuizSettings(q); if (Object.keys(f).length) this.focus.validateFocusSettings(f); // validate everything before changing anything
     this.s.settings = n; if (Object.keys(f).length) this.focus.updateFocusSettings(f); if (Object.keys(q).length) this.core.updateQuizSettings(q); if (!Object.keys(f).length && !Object.keys(q).length) this.commit();
   }

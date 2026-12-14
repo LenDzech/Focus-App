@@ -553,3 +553,19 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .hovertip strong { display: block; color: var(--ink); font-size: 14px; margin-bottom: var(--s1); } .hovertip ol { margin: 0; padding-left: 1.3em; } .hovertip p { margin: var(--s2) 0 0; }
 :root:not(.wpage)[data-finish^="glass"] .hovertip { background: linear-gradient(180deg, var(--gl-top), var(--gl-bot)), color-mix(in srgb, var(--gl-base) 88%, transparent); border: 1px solid var(--gl-line); box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-drop); -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur); }
 @media (prefers-reduced-motion: reduce) { .hovertip.on { animation: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* Unlock with challenges: one plain line, a tinted panel with the two choices, and a centred start button (greyed out: flat tint with a padlock) */
+.ulk-sub { margin: -4px 0 var(--s4); }
+.ulk-link { color: color-mix(in srgb, var(--accent) 38%, var(--ink)); font-weight: 600; text-decoration: none; } .ulk-link:hover, .ulk-link:focus-visible { text-decoration: underline; }
+.ulk-panel { display: grid; grid-template-columns: minmax(0, 1.6fr) auto minmax(0, 1fr); gap: var(--s4); align-items: end; padding: var(--s4) 20px; border-radius: var(--r-inner); background: color-mix(in srgb, var(--accent) 7%, var(--field)); }
+:root:not(.wpage)[data-finish^="glass"] .ulk-panel { background: color-mix(in srgb, var(--accent) 10%, var(--gl-field)); }
+.ulk-panel label { display: flex; flex-direction: column; gap: 8px; font-weight: 600; color: var(--ink); min-width: 0; }
+.ulk-div { width: 1px; align-self: stretch; background: var(--edge); }
+.ulk-field { position: relative; display: block; } .ulk-field svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
+.ulk-field select { width: 100%; padding-left: 40px; } .ulk-count input { width: 110px; }
+.ulk-go { display: flex; flex-direction: column; align-items: center; gap: var(--s3); margin-top: 20px; }
+.ulk-go .btn.primary { padding: 12px 32px; font-size: 15px; display: inline-flex; gap: 10px; align-items: center; }
+.ulk-go .btn.primary .lock { display: none; } .ulk-go .btn.primary:disabled .lock { display: inline; }
+.ulk-go .btn.primary:disabled, :root:not(.wpage)[data-finish] .ulk-go .btn.primary:disabled { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: color-mix(in srgb, var(--ink) 58%, var(--surface)); border-color: transparent; box-shadow: none; opacity: 1; cursor: not-allowed; transform: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ulk-note { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 2px 6px; cursor: help; }
+@media (max-width: 720px) { .ulk-panel { grid-template-columns: 1fr; } .ulk-div { display: none; } }

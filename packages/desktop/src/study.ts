@@ -7,8 +7,10 @@ import type { Store } from './store';
 
 export interface MaterialMeta { id: string; name: string; kind: C.SourceKind; hash: string; chars: number; sections: number; pages?: number; ocrPages: number; warnings: string[]; addedAt: number; activated: number; /** Set only by an explicit choice; never inferred. */ challenge?: { enabled: boolean; kinds: C.ChallengeKind[] } | null }
 export interface Draft { id: string; materialId: string; name: string; createdAt: number; questions: C.QuestionInput[]; dropped: C.Dropped[]; warnings: string[]; provider: { kind: 'local' | 'cloud'; host: string; model: string }; capped: boolean }
-export interface ChallengeDraft { id: string; materialId: string; name: string; createdAt: number; challenges: C.ChallengeInput[]; dropped: { reason: string; title?: string }[]; warnings: string[]; provider: { kind: 'local' | 'cloud' | 'chatbot'; host: string; model: string } }
-export interface StudyState { materials: MaterialMeta[]; drafts: Draft[]; consentLog: C.ConsentRecord[]; ai: C.ProviderConfig; challenges: C.Challenge[]; challengeDrafts: ChallengeDraft[]; run: C.ChallengeRun | null }
+export interface ChallengeDraft { id: string; materialId: string; name: string; createdAt: number; challenges: C.ChallengeInput[]; dropped: { reason: string; title?: string }[]; warnings: string[]; provider: { kind: 'local' | 'cloud' | 'chatbot'; host: string; model: string }; variantOf?: string; working?: string }
+export interface StudyState { materials: MaterialMeta[]; drafts: Draft[]; consentLog: C.ConsentRecord[]; ai: C.ProviderConfig; challenges: C.Challenge[]; challengeDrafts: ChallengeDraft[]; run: C.ChallengeRun | null;
+  /** Challenge reminder (this computer): on by default, hourly 8 AM to 8 PM while challenges wait. */
+  chReminder?: { on: boolean; pausedDay: string | null; state: C.ChallengeReminderState } }
 export const emptyStudy = (): StudyState => ({ materials: [], drafts: [], consentLog: [], ai: C.defaultProvider(), challenges: [], challengeDrafts: [], run: null });
 export interface BlobStore { read(id: string): C.Chunk[]; write(id: string, chunks: C.Chunk[]): void; delete(id: string): void; clear(): void }
 export interface SecretStore { get(): string | null; set(v: string): void; clear(): void; secure: boolean }

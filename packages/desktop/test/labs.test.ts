@@ -85,7 +85,7 @@ describe('challenges are opt-in, per material, and never inferred', () => {
 
 describe('a set of challenges: grading, honesty about what is verified, and the unlock', () => {
   it('needs at least three; unlocks only the requested site for the ordinary time once all are done; answers are never sent to the screen', async () => {
-    const l = await ready(); l.ch.addManual(l.m.id, MATH(1)); l.ch.addManual(l.m.id, MATH(2)); expect(l.ch.readiness()).toMatchObject({ ready: false, reason: expect.stringContaining('Not enough new challenges') }); l.ch.addManual(l.m.id, MATH(3)); expect(l.ch.readiness().ready).toBe(true);
+    const l = await ready(); l.ch.addManual(l.m.id, MATH(1)); l.ch.addManual(l.m.id, MATH(2)); expect(l.ch.readiness()).toMatchObject({ ready: false, reason: expect.stringContaining('You need 3 new challenges') }); l.ch.addManual(l.m.id, MATH(3)); expect(l.ch.readiness().ready).toBe(true);
     expect(l.core.quizView().availability.challenge).toBe(true); l.ch.start('a.com'); const v = l.ch.view(); expect(v.run!.items).toHaveLength(3); expect(JSON.stringify(v)).not.toMatch(/"answers"|"patterns"|"expected"|\b62\b/);
     const ids = v.run!.items.map(i => i.id); expect(await l.ch.submit(ids[0], { text: 'wrong' })).toMatchObject({ passed: false, message: expect.stringContaining('4 attempt(s) left') }); await l.ch.submit(ids[0], { text: ans(l, ids[0]) }); await l.ch.submit(ids[1], { text: ans(l, ids[1]) });
     expect(l.core.d.unlocks.siteUnlocks).toEqual({}); expect(await l.ch.submit(ids[2], { text: ans(l, ids[2]) })).toMatchObject({ passed: true, allDone: true, unlockedUntil: t0 + 60 * C.MIN }); expect(l.core.d.unlocks).toEqual({ siteUnlocks: { 'a.com': t0 + 60 * C.MIN }, allUnlockUntil: null }); expect(l.st.s.run).toBeNull();
@@ -109,14 +109,49 @@ describe('a set of challenges: grading, honesty about what is verified, and the 
     const held = await l.ch.submit(ids[2], { text: ans(l, ids[2]) }); expect(held).toMatchObject({ passed: true, allDone: true, message: expect.stringContaining('on hold') }); expect(held.unlockedUntil).toBeUndefined(); expect(l.core.d.unlocks.siteUnlocks).toEqual({}); expect(l.ch.view().run).toMatchObject({ allDone: true, block: expect.stringContaining('Focus Mode') });
     expect(() => l.ch.finish()).toThrow(/Focus Mode/); l.focus.on = false; expect(l.ch.finish()).toBe(t0 + 60 * C.MIN); expect(l.st.s.run).toBeNull();
   });
-  it('used challenges can only come back with something new added, from fresh material, at most one per set', async () => {
-    const l = await ready(); for (const n of [1, 2, 3]) l.ch.addManual(l.m.id, MATH(n)); l.ch.start('a.com'); l.ch.abandon(); expect(l.ch.readiness().ready).toBe(false); const old = l.st.s.challenges[0]; expect(() => l.ch.addAddition(old.id, 'short')).toThrow(/10-800/);
-    l.ch.addAddition(old.id, 'Also give the number of usable hosts when the mask is one bit longer.'); l.ch.addManual(l.m.id, MATH(4)); l.ch.addManual(l.m.id, MATH(5)); expect(l.ch.readiness().ready).toBe(true); l.ch.start('a.com'); expect(l.st.s.run!.challengeIds).toContain(old.id); l.ch.abandon();
-    l.ch.addAddition(l.st.s.challenges[1].id, 'A second extension so a second old challenge could be considered.'); expect(l.ch.readiness().ready).toBe(false); // only one reused challenge is allowed per set
+  it('done challenges come back on their own only to fill a gap: after 7 days (3 if struggled), from a recent material, one per set by default, struggled first', async () => {
+    const l = await ready(); for (const n of [1, 2, 3]) l.ch.addManual(l.m.id, MATH(n)); l.ch.start('a.com');
+    const ids = l.ch.view().run!.items.map(i => i.id); await l.ch.submit(ids[0], { text: '1' }); await l.ch.submit(ids[0], { text: ans(l, ids[0]) }); for (const id of ids.slice(1)) await l.ch.submit(id, { text: ans(l, id) });
+    expect(l.st.s.challenges.find(c => c.id === ids[0])!.struggled).toBe(true); expect(l.st.s.challenges.find(c => c.id === ids[1])!.struggled).toBe(false);
+    const fresh = async (tag: string) => { const m = await l.st.addFile(l.file(`${tag}.md`, `# ${tag}\n\n${words(tag)}`)); l.ch.setUse(m.id, { enabled: true, kinds: ['math'] }); l.ch.addManual(m.id, { ...MATH(5), title: `Fresh ${tag}`, prompt: `How many usable hosts are in a /29 network (${tag})? Give just the number.` }); };
+    l.clock.t += 2 * (24 * C.HOUR); await fresh('two'); expect(l.ch.readiness()).toMatchObject({ ready: false, line: 'You need 3 new challenges, and only 1 are ready.', getLink: true }); // nothing has waited long enough
+    l.clock.t += 1.5 * (24 * C.HOUR); await fresh('three'); // 3.5 days: only the one you struggled with may come back
+    l.ch.start('a.com'); const set2 = l.ch.view().run!.items.map(i => i.id); expect(set2).toContain(ids[0]); expect(set2.filter(id => ids.includes(id))).toHaveLength(1); l.ch.abandon();
+    l.clock.t += 20 * (24 * C.HOUR); await fresh('late'); await fresh('late-b'); expect(l.ch.readiness().line).toBe('You need 3 new challenges, and only 2 are ready.'); // those materials are older than 14 days now: their challenges no longer return
+  });
+  it('the readiness line in plain words, and the reuse settings', async () => {
+    const l = await ready(); expect(l.ch.readiness().line).toBe('Turn on challenges for a material, then add some.');
+    l.ch.addManual(l.m.id, MATH(1)); expect(l.ch.readiness().line).toBe('You need 3 new challenges, and only 1 are ready.'); l.ch.addManual(l.m.id, MATH(2)); l.ch.addManual(l.m.id, MATH(3)); l.ch.addManual(l.m.id, MATH(4));
+    expect(l.ch.readiness()).toMatchObject({ ready: true, line: '4 challenges ready. Finish a set to open a site for a while.', getLink: false });
+    l.focus.on = true; expect(l.ch.readiness().line).toMatch(/during Focus Mode/); l.focus.on = false;
+    l.core.updateQuizSettings({ reuse: { recentDays: 30, waitDays: 10, struggleDays: 4, perSet: 2 } }); expect(l.ch.view().reuse).toEqual({ recentDays: 30, waitDays: 10, struggleDays: 4, perSet: 2 });
+  });
+  it('Make a variant: only for done challenges, one per challenge, never of a variant; pasted variants go to review, refused when not different', async () => {
+    const l = await ready(); for (const n of [1, 2, 3]) l.ch.addManual(l.m.id, MATH(n)); const orig = l.st.s.challenges[0];
+    expect(() => l.ch.variantPrompt(orig.id)).toThrow(/Do this challenge first/); l.ch.start('a.com'); l.ch.abandon();
+    const p = l.ch.variantPrompt(orig.id); expect(p.text).toContain(orig.prompt); expect(p.text).toContain('wlabx0');
+    const reply = (answers: string[], extra = 0) => '```json\n' + JSON.stringify({ variant: { kind: 'math', title: `Subnet size variant ${extra}`, prompt: `How many usable hosts are in a /${30 - extra} network? Give just the number.`, answers }, working: '2^(32-28) - 2' }) + '\n```';
+    expect(() => l.ch.pasteVariant(orig.id, reply([ans(l, orig.id)]))).toThrow(/same answer/);
+    const d = l.ch.pasteVariant(orig.id, reply(['14'], 2)); expect(d).toMatchObject({ variantOf: orig.id, working: '2^(32-28) - 2', provider: { kind: 'chatbot' } });
+    expect(l.ch.view().pool.find(c => c.id === orig.id)!.variant).toBe('pending'); expect(l.ch.view().drafts[0]).toMatchObject({ variantOf: orig.title, working: '2^(32-28) - 2' });
+    l.ch.discardDraft(d.id); expect(l.ch.view().pool.find(c => c.id === orig.id)!.variant).toBe('can'); // removing it from review keeps the button
+    const d2 = l.ch.pasteVariant(orig.id, reply(['14'], 2)); expect(l.ch.activateDraft(d2.id)).toEqual({ added: 1 });
+    const v = l.st.s.challenges.find(c => c.variantOf === orig.id)!; expect(v.usedBefore).toBe(false); expect(l.ch.view().pool.find(c => c.id === orig.id)!.variant).toBe('added');
+    expect(() => l.ch.variantPrompt(orig.id)).toThrow(/already has a variant/); v.usedBefore = true; expect(() => l.ch.variantPrompt(v.id)).toThrow(/can't have its own variant/);
+  });
+  it('challenge reminder: on by default; hourly while challenges wait; never during focus; pause for today; stops when nothing waits', async () => {
+    const l = await ready(); for (const n of [1, 2, 3]) l.ch.addManual(l.m.id, MATH(n)); const d0 = new Date(t0 + 24 * C.HOUR), at = (h: number, m = 0) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), h, m).getTime();
+    expect(l.ch.view().reminder).toMatchObject({ on: true, pausedToday: false, waiting: { inSet: 0, ready: 3 } });
+    l.clock.t = at(8, 59); l.ch.reminderTick(false); l.clock.t = at(9); expect(l.ch.reminderTick(false)).toEqual({ title: 'Challenges are waiting', body: '3 new challenges are ready for you.' });
+    l.clock.t = at(9, 59); l.ch.reminderTick(false); l.clock.t = at(10); expect(l.ch.reminderTick(true)).toBeNull();
+    l.ch.start('a.com'); l.clock.t = at(10, 59); l.ch.reminderTick(false); l.clock.t = at(11); expect(l.ch.reminderTick(false)!.body).toBe('You have 3 challenges left in the set you started.');
+    l.ch.pauseReminderToday(true); l.clock.t = at(11, 59); l.ch.reminderTick(false); l.clock.t = at(12); expect(l.ch.reminderTick(false)).toBeNull(); l.ch.pauseReminderToday(false);
+    l.ch.abandon(); l.st.s.challenges.forEach(c => { c.usedBefore = true; }); l.clock.t = at(12, 59); l.ch.reminderTick(false); l.clock.t = at(13); expect(l.ch.reminderTick(false)).toBeNull(); // nothing waits
+    l.ch.setReminder(false); expect(l.ch.view().reminder.on).toBe(false);
   });
   it('router: challenge actions work through handleStudyAction and unknown names are left to other handlers', async () => {
     const l = await ready(), extra = { ch: l.ch }; expect(await handleStudyAction(l.st, 'challengeAdd', { materialId: l.m.id, input: MATH(1) }, extra)).toMatchObject({ ok: true }); expect(await handleStudyAction(l.st, 'challengeAdd', { materialId: l.m.id, input: { kind: 'math' } }, extra)).toMatchObject({ ok: false });
-    expect(((await handleStudyAction(l.st, 'challengeState', null, extra)) as any).value.pool).toHaveLength(1); expect(await handleStudyAction(l.st, 'challengeStart', { site: 'a.com' }, extra)).toMatchObject({ ok: false, error: expect.stringContaining('Not enough new challenges') });
+    expect(((await handleStudyAction(l.st, 'challengeState', null, extra)) as any).value.pool).toHaveLength(1); expect(await handleStudyAction(l.st, 'challengeStart', { site: 'a.com' }, extra)).toMatchObject({ ok: false, error: expect.stringContaining('You need 3 new challenges') });
     expect(await handleStudyAction(l.st, 'nonsense', null, extra)).toBeNull();
   });
 });

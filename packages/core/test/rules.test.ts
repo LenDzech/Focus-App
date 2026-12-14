@@ -280,21 +280,38 @@ describe('fresh material requirement (every 2.5 days)', () => {
 });
 
 describe('challenge sets (labs / exercises / problems)', () => {
-  const ch = (id: string, used = false, additionsAt: number[] = [], src = ['m1']): C.PoolChallenge => ({ id, usedBefore: used, sourceHashes: src, additionsAt });
-  const m = matWith();
+  const D = 24 * C.HOUR, R = C.DEFAULT_REUSE;
+  const ch = (id: string, used = false, o: { mat?: number | null; last?: number | null; struggled?: boolean } = {}): C.PoolChallenge => ({ id, usedBefore: used, materialAddedAt: o.mat === undefined ? t0 : o.mat, lastAt: o.last === undefined ? t0 : o.last, struggled: !!o.struggled });
   it('uses new challenges; at least three are required', () => {
-    expect(C.buildChallengeSet({ pool: [ch('a'), ch('b'), ch('c'), ch('d')], materials: m, now: t0 })).toMatchObject({ ok: true, reused: 0 });
-    expect(() => C.buildChallengeSet({ pool: [ch('a')], count: 2, materials: m, now: t0 })).toThrow();
+    expect(C.buildChallengeSet({ pool: [ch('a'), ch('b'), ch('c'), ch('d')], now: t0 })).toMatchObject({ ok: true, reused: 0 });
+    expect(() => C.buildChallengeSet({ pool: [ch('a')], count: 2, now: t0 })).toThrow();
   });
-  it('an old lab is allowed only with a recent addition, and at most one per set', () => {
-    expect(C.buildChallengeSet({ pool: [ch('a'), ch('b'), ch('old', true, [t0])], materials: m, now: t0 + C.HOUR })).toMatchObject({ ok: true, reused: 1 });
-    expect(C.buildChallengeSet({ pool: [ch('a'), ch('o1', true, [t0]), ch('o2', true, [t0])], materials: m, now: t0 + C.HOUR }).ok).toBe(false);
+  it('a done challenge returns only to fill a gap, after its wait (shorter if struggled), from a recent material, up to the per-set limit', () => {
+    const now = t0 + 8 * D, two = [ch('a'), ch('b')];
+    expect(C.buildChallengeSet({ pool: [...two, ch('c'), ch('old', true)], now })).toMatchObject({ ok: true, reused: 0 }); // new ones first: no gap, nothing returns
+    expect(C.buildChallengeSet({ pool: [...two, ch('old', true)], now })).toMatchObject({ ok: true, reused: 1 });
+    expect(C.buildChallengeSet({ pool: [...two, ch('old', true, { last: now - 6 * D })], now }).ok).toBe(false); // 6 of 7 days
+    expect(C.buildChallengeSet({ pool: [...two, ch('old', true, { last: now - 3 * D, struggled: true })], now }).ok).toBe(true); // 3 days after struggling
+    expect(C.buildChallengeSet({ pool: [...two, ch('old', true, { mat: now - 15 * D })], now }).ok).toBe(false); // material older than 14 days
+    expect(C.buildChallengeSet({ pool: [...two, ch('old', true, { mat: null })], now }).ok).toBe(false);
+    expect(C.buildChallengeSet({ pool: [ch('a'), ch('o1', true), ch('o2', true)], now }).ok).toBe(false); // at most 1 per set by default
+    expect(C.buildChallengeSet({ pool: [ch('a'), ch('o1', true), ch('o2', true)], now, reuse: { ...R, perSet: 2 } })).toMatchObject({ ok: true, reused: 2 });
+    expect(C.buildChallengeSet({ pool: [ch('a'), ch('o1', true), ch('o2', true)], count: 3, now, reuse: { ...R, perSet: 5 } }).ok).toBe(true);
   });
-  it('old labs without additions, with stale additions, or from stale material are refused', () => {
-    const base = [ch('a'), ch('b')];
-    expect(C.buildChallengeSet({ pool: [...base, ch('old', true, [])], materials: m, now: t0 }).ok).toBe(false);
-    expect(C.buildChallengeSet({ pool: [...base, ch('old', true, [t0])], materials: m, now: t0 + 61 * C.HOUR }).ok).toBe(false);
-    expect(C.buildChallengeSet({ pool: [...base, ch('old', true, [t0], ['zzz'])], materials: m, now: t0 }).ok).toBe(false);
+  it('the ones you struggled with come first', () => {
+    const now = t0 + 8 * D; for (let i = 0; i < 20; i++) { const r = C.buildChallengeSet({ pool: [ch('a'), ch('b'), ch('easy', true), ch('hard', true, { struggled: true })], now }); expect(r.ok && r.ids.includes('hard') && !r.ids.includes('easy')).toBe(true); }
+  });
+  it('"struggled" per kind: any wrong answer or failed check; for code, 3 or more failed runs', () => {
+    expect(C.struggledWith('answer', 1)).toBe(false); expect(C.struggledWith('answer', 2)).toBe(true); expect(C.struggledWith('match', 2)).toBe(true);
+    expect(C.struggledWith('code', 3)).toBe(false); expect(C.struggledWith('code', 4)).toBe(true); expect(C.struggledWith('evidence', 5)).toBe(false);
+  });
+  it('the settings and their limits', () => {
+    const c = new C.GateCore(C.emptyGateData(), { now: () => t0, commit() {}, focus: () => false }); expect(c.d.quizSettings.reuse).toEqual({ recentDays: 14, waitDays: 7, struggleDays: 3, perSet: 1 });
+    c.updateQuizSettings({ reuse: { recentDays: 21, waitDays: 5, struggleDays: 2, perSet: 3 } }); expect(c.d.quizSettings.reuse.perSet).toBe(3);
+    expect(() => c.updateQuizSettings({ reuse: { recentDays: 21, waitDays: 2, struggleDays: 3, perSet: 1 } })).toThrow(/after struggling/);
+    expect(() => c.updateQuizSettings({ reuse: { recentDays: 21, waitDays: 5, struggleDays: 2, perSet: 4 } })).toThrow(/set size \(3\)/);
+    expect(() => c.updateQuizSettings({ reuse: { recentDays: 0, waitDays: 5, struggleDays: 2, perSet: 1 } })).toThrow(/Recent materials/);
+    c.updateQuizSettings({ challengeCount: 10 }); c.updateQuizSettings({ reuse: { recentDays: 14, waitDays: 7, struggleDays: 3, perSet: 10 } }); c.updateQuizSettings({ challengeCount: 4 }); expect(c.d.quizSettings.reuse.perSet).toBe(4); // a smaller set lowers it
   });
 });
 

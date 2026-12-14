@@ -31,11 +31,6 @@ export class ChallengeService {
     const c = this.toChallenge(v.value, m); this.s.challenges.push(c); this.st.save(); return c;
   }
   remove(id: string) { this.s.challenges = this.s.challenges.filter(c => c.id !== id); if (this.s.run?.challengeIds.includes(id)) this.s.run = null; this.st.save(); }
-  /** An old challenge can be used again only with something new added to it, and only while its material is fresh. */
-  addAddition(id: string, text: string) {
-    const c = this.s.challenges.find(x => x.id === id); if (!c) throw new Error('Challenge not found.'); const t = (text ?? '').trim(); if (t.length < 10 || t.length > 800) throw new Error('Describe the new part in 10-800 characters.');
-    const at = this.st.now(); c.additions.push({ at, text: t }); c.additionsAt.push(at); this.st.save();
-  }
   async generate(materialId: string, o: { count: number; consent?: boolean }): Promise<ChallengeDraft> {
     const m = this.meta(materialId), ai = this.s.ai; if (!m.challenge?.enabled) throw new Error('Turn on challenges for this material first.');
     C.assertConsent(ai, o.consent ? { materialHash: m.hash, host: C.hostOf(ai.baseUrl) } : null, m.hash);
@@ -68,35 +63,65 @@ export class ChallengeService {
     const d: ChallengeDraft = { id: 'cd_' + this.st.now().toString(36) + Math.random().toString(36).slice(2, 5), materialId: m.id, name: m.name, createdAt: this.st.now(), challenges: found, dropped, warnings: [], provider: { kind: 'chatbot', host: '', model: '' } };
     this.s.challengeDrafts = [d, ...this.s.challengeDrafts].slice(0, 20); this.st.save(); return d;
   }
+  // ---- "Make a variant": one new version of a done challenge, from a chatbot; reviewed in the Draft list before it is added ----
+  private original(id: string) {
+    const c = this.s.challenges.find(x => x.id === id); if (!c) throw new Error('Challenge not found.'); if (!c.usedBefore) throw new Error('Do this challenge first, then make a variant of it.');
+    if (c.variantOf) throw new Error('This is already a variant. A variant can\'t have its own variant.'); if (c.variantId) throw new Error('This challenge already has a variant.');
+    const m = c.materialId ? this.meta(c.materialId) : null; if (!m?.challenge?.enabled) throw new Error('Turn on challenges for this material first.'); return { c, m };
+  }
+  variantPrompt(id: string) { const { c, m } = this.original(id), chunks = this.st.d.blobs.read(m.id); return C.chatbotVariantPrompt(m.kind === 'topic' ? { name: m.name, topic: chunks[0]?.text ?? m.name, original: c } : { name: m.name, chunks, original: c }); }
+  pasteVariant(id: string, text: string): ChallengeDraft {
+    const { c, m } = this.original(id), v = C.parseVariant(text, c, m.name), k = C.normalizeText(v.challenge.title);
+    if (this.s.challenges.some(x => C.normalizeText(x.title) === k)) v.challenge.title = `${v.challenge.title.slice(0, 66)} (v${this.s.challenges.length})`;
+    this.s.challengeDrafts = this.s.challengeDrafts.filter(d => d.variantOf !== id); // a newer paste replaces one still waiting for review
+    const d: ChallengeDraft = { id: 'cd_' + this.st.now().toString(36) + Math.random().toString(36).slice(2, 5), materialId: m.id, name: m.name, createdAt: this.st.now(), challenges: [v.challenge], dropped: [], warnings: [], provider: { kind: 'chatbot', host: '', model: '' }, variantOf: id, working: v.working };
+    this.s.challengeDrafts = [d, ...this.s.challengeDrafts].slice(0, 20); this.st.save(); return d;
+  }
+  // ---- challenge reminder ----
+  private rem() { return this.s.chReminder ??= { on: true, pausedDay: null, state: C.emptyChallengeReminderState() }; }
+  setReminder(on: boolean) { this.rem().on = !!on; this.st.save(); }
+  pauseReminderToday(paused: boolean, tz?: string) { this.rem().pausedDay = paused ? C.localClock(this.st.now(), tz).day : null; this.st.save(); }
+  waiting(): C.ChallengeWaiting { const run = this.s.run, inSet = run ? run.challengeIds.filter(id => !run.done[id]).length : 0; return { inSet, ready: this.poolItems().filter(c => !c.usedBefore).length }; }
+  /** Called every second by the app; returns the notification to show now, if any. */
+  reminderTick(focusActive: boolean, tz?: string) {
+    const r = this.rem(), x = C.challengeReminderStep(r.state, { now: this.st.now(), tz, enabled: r.on, pausedDay: r.pausedDay, focusActive, waiting: this.waiting() });
+    const changed = x.state.day !== r.state.day || x.state.handled !== r.state.handled; r.state = x.state; if (changed) this.st.save(); return x.send;
+  }
   private draft(id: string) { const d = this.s.challengeDrafts.find(x => x.id === id); if (!d) throw new Error('Draft not found.'); return d; }
   removeDraftItem(id: string, i: number) { this.draft(id).challenges.splice(i, 1); this.st.save(); }
   discardDraft(id: string) { this.draft(id); this.s.challengeDrafts = this.s.challengeDrafts.filter(d => d.id !== id); this.st.save(); }
   activateDraft(id: string) {
     const d = this.draft(id), m = this.meta(d.materialId); if (!m.challenge?.enabled) throw new Error('Challenges are turned off for this material.'); let added = 0;
-    for (const i of d.challenges) { const cid = 'c_' + sha(i.title + '|' + i.prompt).slice(0, 12); if (!this.s.challenges.some(x => x.id === cid)) { this.s.challenges.push(this.toChallenge(i, m)); added++; } }
+    if (d.variantOf) { const o = this.s.challenges.find(x => x.id === d.variantOf); if (!o) throw new Error('The original challenge is gone.'); if (o.variantId) throw new Error('This challenge already has a variant.'); }
+    for (const i of d.challenges) { const cid = 'c_' + sha(i.title + '|' + i.prompt).slice(0, 12); if (!this.s.challenges.some(x => x.id === cid)) { const n = this.toChallenge(i, m); if (d.variantOf) { n.variantOf = d.variantOf; this.s.challenges.find(x => x.id === d.variantOf)!.variantId = n.id; } this.s.challenges.push(n); added++; } }
     this.s.challengeDrafts = this.s.challengeDrafts.filter(x => x.id !== id); this.st.save(); return { added };
   }
-  private poolItems(): C.PoolChallenge[] { return this.pool().map(c => ({ id: c.id, sourceHashes: c.sourceHashes, usedBefore: c.usedBefore, additionsAt: c.additionsAt })); }
+  private materialAddedAt(c: C.Challenge): number | null { const t = c.sourceHashes.map(h => this.core.d.materials.seen?.[h]?.addedAt).filter((x): x is number => typeof x === 'number'); return t.length ? Math.max(...t) : null; }
+  private poolItems(): C.PoolChallenge[] { return this.pool().map(c => ({ id: c.id, usedBefore: c.usedBefore, materialAddedAt: this.materialAddedAt(c), lastAt: c.lastAt ?? (c.usedBefore ? c.createdAt : null), struggled: !!c.struggled })); }
+  private reuse() { return this.core.d.quizSettings.reuse; }
   /** Whether the route could be used right now: the rules (Focus Mode, cooldown, fresh material) and enough eligible challenges. Also tells the shared core. */
-  readiness(): { ready: boolean; reason: string | null; eligible: number } {
-    const count = this.core.d.quizSettings.challengeCount; let reason = this.core.challengeBlock();
-    const set = C.buildChallengeSet({ pool: this.poolItems(), count, materials: this.core.d.materials, now: this.st.now() });
-    if (!reason && !this.pool().length) reason = 'Turn on challenges for a material first, then generate or write some.';
-    if (!reason && !set.ok) reason = `Not enough new challenges for a set of ${count} (${set.neverUsed} new, ${set.reusable} reusable). Generate or write more, or add something new to an old one.`;
-    const ready = !reason; this.core.challengesReady = ready; return { ready, reason, eligible: set.ok ? set.ids.length : set.neverUsed + set.reusable };
+  /** Whether the route could be used right now (Focus Mode, a cooldown, fresh material, enough challenges), in one plain line for the card. Also tells the shared core. */
+  readiness(): { ready: boolean; reason: string | null; eligible: number; line: string; getLink: boolean } {
+    const count = this.core.d.quizSettings.challengeCount; let reason = this.core.challengeBlock(), getLink = false;
+    const set = C.buildChallengeSet({ pool: this.poolItems(), count, now: this.st.now(), reuse: this.reuse() }), usable = set.ok ? set.ids.length : set.neverUsed + set.reusable;
+    const fresh = this.poolItems().filter(c => !c.usedBefore).length, avail = Math.max(usable, fresh + (set.ok ? set.reused : set.reusable));
+    if (!reason && !this.pool().length) { reason = 'Turn on challenges for a material, then add some.'; getLink = true; }
+    if (!reason && !set.ok) { reason = usable ? `You need ${count} new challenges, and only ${usable} are ready.` : `You need ${count} new challenges, and none are ready.`; getLink = true; }
+    const ready = !reason; this.core.challengesReady = ready;
+    return { ready, reason, eligible: usable, getLink, line: ready ? `${avail} challenge${avail === 1 ? '' : 's'} ready. Finish a set to open a site for a while.` : reason! };
   }
   start(site: string) {
     if (this.s.run) throw new Error('A set of challenges is already in progress.'); const r = this.readiness(); if (!r.ready) throw new Error(r.reason!); if (!this.core.d.sites.some(x => x.domain === site)) throw new Error('Choose one of your blocked sites');
-    const set = C.buildChallengeSet({ pool: this.poolItems(), count: this.core.d.quizSettings.challengeCount, materials: this.core.d.materials, now: this.st.now() }); if (!set.ok) throw new Error('Not enough challenges.');
-    const chosen = new Set(set.ids); this.s.challenges.forEach(c => { if (chosen.has(c.id)) c.usedBefore = true; }); this.s.run = { id: 'run' + this.st.now(), site, challengeIds: set.ids, startedAt: this.st.now(), done: {}, attempts: {} }; this.st.save();
+    const set = C.buildChallengeSet({ pool: this.poolItems(), count: this.core.d.quizSettings.challengeCount, now: this.st.now(), reuse: this.reuse() }); if (!set.ok) throw new Error('Not enough challenges.');
+    const chosen = new Set(set.ids), at = this.st.now(); this.s.challenges.forEach(c => { if (chosen.has(c.id)) { c.usedBefore = true; c.lastAt = at; } }); this.s.run = { id: 'run' + this.st.now(), site, challengeIds: set.ids, startedAt: this.st.now(), done: {}, attempts: {} }; this.st.save();
   }
   abandon() { this.s.run = null; this.st.save(); }
   async submit(challengeId: string, sub: Submission): Promise<SubmitResult> {
     const run = this.s.run; if (!run) throw new Error('No set of challenges is in progress.'); const c = this.s.challenges.find(x => x.id === challengeId); if (!c || !run.challengeIds.includes(challengeId)) throw new Error('That challenge is not part of this set.'); if (run.done[challengeId]) throw new Error('Already completed.');
-    const spec = c.spec; let res: SubmitResult; const done = (method: 'auto' | 'unverified', detail: string) => { run.done[challengeId] = { challengeId, at: this.st.now(), method, detail }; };
+    const spec = c.spec; let res: SubmitResult; const done = (method: 'auto' | 'unverified', detail: string) => { run.done[challengeId] = { challengeId, at: this.st.now(), method, detail }; c.lastAt = this.st.now(); c.struggled = C.struggledWith(spec.grading, run.attempts[challengeId] ?? 1); };
     if (spec.grading === 'answer') { if ((run.attempts[challengeId] ?? 0) >= C.MAX_ANSWER_ATTEMPTS) throw new Error('No attempts left for this challenge. Abandon this set and start another.'); run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1;
       if (C.gradeAnswerSubmission(spec, sub.text ?? '')) { done('auto', 'Correct answer'); res = { passed: true, message: 'Correct.' }; } else res = { passed: false, message: `Not correct. ${C.MAX_ANSWER_ATTEMPTS - run.attempts[challengeId]} attempt(s) left.` }; }
-    else if (spec.grading === 'match') { const g = C.gradeMatch(spec, sub.text ?? ''); if (g.passed) { done('auto', `Output matched all ${spec.patterns.length} expected line(s)`); res = { passed: true, message: 'All expected lines were found in your output. (This checks the text you pasted, not that you did the work live.)' }; } else res = { passed: false, message: `Missing ${g.missing.length} expected line(s): ${g.missing.map(x => `"${x}"`).join(', ')}` }; }
+    else if (spec.grading === 'match') { run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1; const g = C.gradeMatch(spec, sub.text ?? ''); if (g.passed) { done('auto', `Output matched all ${spec.patterns.length} expected line(s)`); res = { passed: true, message: 'All expected lines were found in your output. (This checks the text you pasted, not that you did the work live.)' }; } else res = { passed: false, message: `Missing ${g.missing.length} expected line(s): ${g.missing.map(x => `"${x}"`).join(', ')}` }; }
     else if (spec.grading === 'code') { const r = await this.run(spec, sub.code ?? ''); run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1;
       if (r.unavailable) throw new Error(r.unavailable); if (r.ok) { done('auto', `Passed ${r.passed} of ${r.total} tests`); res = { passed: true, message: `All ${r.total} tests passed.` }; } else res = { passed: false, message: r.error ?? `${r.passed} of ${r.total} tests passed.`, failures: r.failures }; }
     else { if (!C.checkEvidence(sub.text ?? '')) throw new Error(`Describe what you did in more detail (at least ${C.MIN_EVIDENCE_WORDS} words).`); let file = '';
@@ -111,9 +136,11 @@ export class ChallengeService {
   finish(): number { const run = this.s.run; if (!run || !run.challengeIds.every(id => run.done[id])) throw new Error('Not every challenge is done yet.'); return this.unlock(run); }
   view() {
     const r = this.readiness(), run = this.s.run, byId = new Map(this.s.challenges.map(c => [c.id, c])), allDone = !!run && run.challengeIds.every(id => run.done[id]), names = new Map(this.s.materials.map(m => [m.id, m.name])), live = new Set(this.pool().map(c => c.id));
-    return { ready: r.ready, reason: r.reason, eligible: r.eligible, count: this.core.d.quizSettings.challengeCount, kinds: C.CHALLENGE_KINDS,
-      pool: this.s.challenges.map(c => ({ id: c.id, title: c.title, kind: c.kind, grading: c.spec.grading, used: c.usedBefore, material: c.materialId ? names.get(c.materialId) ?? '' : '', enabled: live.has(c.id), additions: c.additions.length })),
-      drafts: this.s.challengeDrafts.map(d => ({ id: d.id, name: d.name, dropped: d.dropped, warnings: d.warnings, provider: d.provider, items: d.challenges.map(i => ({ title: i.title, kind: i.kind, grading: i.spec.grading })) })),
+    const pendingVar = new Set(this.s.challengeDrafts.map(d => d.variantOf).filter(Boolean)), rem = this.rem();
+    return { ready: r.ready, reason: r.reason, eligible: r.eligible, line: r.line, getLink: r.getLink, count: this.core.d.quizSettings.challengeCount, reuse: this.reuse(), kinds: C.CHALLENGE_KINDS,
+      reminder: { on: rem.on, pausedToday: rem.pausedDay === C.localClock(this.st.now()).day, waiting: this.waiting() },
+      pool: this.s.challenges.map(c => ({ id: c.id, title: c.title, kind: c.kind, grading: c.spec.grading, used: c.usedBefore, material: c.materialId ? names.get(c.materialId) ?? '' : '', enabled: live.has(c.id), additions: c.additions.length, variant: c.variantOf ? 'is' : c.variantId ? 'added' : c.usedBefore && live.has(c.id) ? (pendingVar.has(c.id) ? 'pending' : 'can') : null, struggled: !!c.struggled, original: c.variantOf ? byId.get(c.variantOf)?.title ?? '' : '' })),
+      drafts: this.s.challengeDrafts.map(d => ({ id: d.id, name: d.name, dropped: d.dropped, warnings: d.warnings, provider: d.provider, variantOf: d.variantOf ? byId.get(d.variantOf)?.title ?? '' : null, working: d.working ?? '', items: d.challenges.map(i => ({ title: i.title, kind: i.kind, grading: i.spec.grading })) })),
       run: run && { id: run.id, site: run.site, allDone, block: allDone ? this.core.challengeBlock() : null, items: run.challengeIds.map(id => { const c = byId.get(id)!, s = c.spec, d = run.done[id];
         return { id, title: c.title, kind: c.kind, grading: s.grading, prompt: c.prompt, additions: c.additions.map(a => a.text), done: d ? { method: d.method, detail: d.detail } : null, attemptsLeft: s.grading === 'answer' ? Math.max(0, C.MAX_ANSWER_ATTEMPTS - (run.attempts[id] ?? 0)) : null,
           language: s.grading === 'code' ? s.language : undefined, starter: s.grading === 'code' ? s.starter : undefined, examples: s.grading === 'code' ? s.cases.filter(x => !x.hidden).slice(0, 3).map(x => ({ args: x.args, expected: x.expected })) : undefined, hiddenTests: s.grading === 'code' ? s.cases.filter(x => x.hidden).length : undefined,
