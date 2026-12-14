@@ -14,7 +14,7 @@ describe('a perfect score while a normal unlock is running', () => {
     const normalUntil = r.d.unlocks.siteUnlocks['a.com']; expect(normalUntil).toBe(t0 + C.siteUnlockMsOf(r.d.quizSettings));
     r.clock.t += 5 * C.MIN; r.c.startQuiz('b.com'); expect(take(r, 99)).toMatchObject({ verdict: 'perfect', unlock: 'all' });
     expect(r.d.unlocks.siteUnlocks).toEqual({}); expect(r.d.unlocks.allUnlockUntil).toBe(r.clock.t + allMs);
-    expect(r.c.quizView().unlocks).toEqual([{ site: '*', until: r.clock.t + allMs }]); // one unlock, the perfect-score one
+    expect(r.c.quizView().unlocks).toEqual([{ site: '*', until: r.clock.t + allMs, by: 'quiz' }]); // one unlock, the perfect-score one
     r.clock.t += allMs + C.MIN; r.c.tick(); // the perfect unlock ended; the replaced normal one would still have had time left
     expect(normalUntil).toBeGreaterThan(r.clock.t); expect(C.isUnlocked(r.d.unlocks, 'a.com', r.clock.t)).toBe(false); expect(r.c.quizView().unlocks).toEqual([]);
   });
@@ -38,5 +38,13 @@ describe('a perfect score while a normal unlock is running', () => {
     const u = C.grantAllUnlock(C.grantSiteUnlock(C.emptyUnlocks(), 'a.com', t0, 60 * C.MIN), t0 + C.MIN, 30 * C.MIN);
     const later = C.grantSiteUnlock(u, 'a.com', t0 + 40 * C.MIN, 60 * C.MIN); expect(later.siteUnlocks['a.com']).toBe(t0 + 100 * C.MIN);
     const a = replica(), b = replica(); a.d.unlocks = later; b.d.unlocks = u; a.c.applySync(b.c.toSync()); expect(a.d.unlocks.siteUnlocks['a.com']).toBe(t0 + 100 * C.MIN);
+  });
+});
+
+describe('what opened each site', () => {
+  it('quiz unlocks are marked quiz, challenge unlocks challenge; unknown (another device) counts as quiz', () => {
+    const d = C.emptyGateData(), c = new C.GateCore(d, { now: () => 1_800_000_000_000, commit() {}, focus: () => false }); c.addSite('a.com', true); c.addSite('b.com', true);
+    d.unlocks.siteUnlocks['a.com'] = 1_800_000_000_000 + 3_600_000; d.unlockBy = { 'a.com': 'challenge' }; d.unlocks.siteUnlocks['b.com'] = 1_800_000_000_000 + 3_600_000;
+    expect(c.quizView().unlocks.map(u => [u.site, u.by])).toEqual([['a.com', 'challenge'], ['b.com', 'quiz']]);
   });
 });
