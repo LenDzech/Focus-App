@@ -43,7 +43,7 @@ const when = at => { const d = new Date(at), t = d.toLocaleTimeString([], { hour
 // Last quiz: the verdict as a chip and badge, right / score / unlock, and the result in a note coloured by how it went.
 function renderResult(r, s) { const pass = r.verdict === 'pass' || r.verdict === 'perfect' || r.verdict === 'grace', tone = pass ? 'ok' : r.verdict === 'retry' ? 'warn' : 'bad';
   const label = r.verdict === 'perfect' ? 'Perfect score' : r.verdict === 'grace' ? 'Stopped early' : pass ? 'Passed' : r.verdict === 'cooldown' ? 'Not passed · cooldown' : 'Not passed';
-  $('resultBadge').className = 'qbadge ' + tone; const chipEl = $('resultChip'); chipEl.className = 'chip ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad'); chipEl.textContent = `${label} · ${when(r.at)}`;
+  $('resultBadge').className = 'badge ' + (tone === 'ok' ? 'teal' : tone === 'warn' ? 'yellow' : 'coral'); const chipEl = $('resultChip'); chipEl.className = 'chip ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad'); chipEl.textContent = `${label} · ${when(r.at)}`;
   $('resRight').textContent = `${r.correct} / ${r.total}`; $('resScore').textContent = `${pctOf(r)}%`;
   const min = ms => `${Math.round(ms / 60000)} min`; $('resUnlock').textContent = r.unlock === 'all' ? `All · ${min(s.settings.allUnlockMs)}` : r.unlock === 'site' ? min(s.settings.siteUnlockMs) : r.unlock === 'grace' ? 'Short' : 'None';
   $('resultNote').className = 'qnote ' + tone; $('resultMsg').textContent = r.message; }
