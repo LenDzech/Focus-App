@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Redesigned Study tab in the same style as the quiz cards: the question bank shows Questions / Never used / Usable now and the material chips, and "About questions and fresh material" opens and closes from its ⓘ button (closed when the app opens). Add a question and Import questions get the same headers and larger buttons; the question list runs the full width with a count, and each question shows its type and source, a "locked" chip or Edit and Remove. Cards are only as tall as their content.
 
 ### Changed
+- The new Quiz and Study cards use the app's usual type sizes: 17-pixel card titles, 14-pixel labels and fields, the usual stat numbers, chips and buttons.
 - Even columns on the Quiz and Study tabs: cards side by side end on the same line. On Quiz, Active unlocks moves up under Last quiz; on Study, Add a question and Import questions end together, with the extra room going to the Question and Import boxes.
 - The extension popup no longer shows "Focus and breaks run on by themselves." under Auto-Pomodoro.
 - Redesigned "Unlock with a quiz" card (desktop app, extension and phone): a large badge, the usable-question count as a chip, a small checklist-and-padlock picture, a rounded site picker with a globe, the pass rule in a tinted box with the minutes in bold, a larger Start quiz button, and the reason it can't start in a red box. At 0 usable questions Start quiz greys out with a padlock, like Start challenges, and points to that box.
