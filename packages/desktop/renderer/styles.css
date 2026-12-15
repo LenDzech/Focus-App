@@ -686,3 +686,13 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .qrows li.qempty { display: block; background: none; border: 1.5px dashed var(--edge); padding: 22px; text-align: center; color: var(--muted); }
 @media (max-width: 720px) { .qtwo { grid-template-columns: minmax(0, 1fr); } .qrows li { flex-wrap: wrap; } }
 #addCard .qsite label { font-size: inherit; }
+/* Even columns: cards in the same row end on the same line */
+@container (min-width: 720px) {
+  #view-study > #addCard, #view-study > #importCard { align-self: stretch; }
+  #view-quiz { grid-auto-flow: row dense; }
+  #view-quiz > #startCard { grid-row: span 2; }
+  #view-quiz > .card:last-child { align-self: stretch; }
+  #view-quiz > #resultCard[hidden] ~ .card:last-child { grid-row: span 2; }
+}
+#importCard #importText { flex: 1; min-height: 120px; }
+#addCard > label.qfield:first-of-type { flex: 1; } #addCard #qPrompt { flex: 1; min-height: 64px; }
