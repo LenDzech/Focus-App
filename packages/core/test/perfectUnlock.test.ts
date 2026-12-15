@@ -48,3 +48,12 @@ describe('what opened each site', () => {
     expect(c.quizView().unlocks.map(u => [u.site, u.by])).toEqual([['a.com', 'challenge'], ['b.com', 'quiz']]);
   });
 });
+
+describe('removing a blocked site', () => {
+  it('clears its unlock and countdown too; an unlock synced back for a site no longer listed is not shown', () => {
+    const t = 1_800_000_000_000, d = C.emptyGateData(), c = new C.GateCore(d, { now: () => t, commit() {}, focus: () => false }); c.addSite('a.com', true);
+    d.unlocks.siteUnlocks['a.com'] = t + 3_600_000; d.unlockBy = { 'a.com': 'challenge' }; c.removeSite('a.com');
+    expect(d.unlocks.siteUnlocks).toEqual({}); expect(d.unlockBy).toEqual({}); expect(c.quizView().unlocks).toEqual([]);
+    d.unlocks.siteUnlocks['a.com'] = t + 3_600_000; expect(c.quizView().unlocks).toEqual([]);
+  });
+});

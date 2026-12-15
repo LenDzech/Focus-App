@@ -30,7 +30,14 @@ export class ChallengeService {
     if (this.s.challenges.some(x => x.id === 'c_' + sha(v.value.title + '|' + v.value.prompt).slice(0, 12))) throw new Error('You already have this challenge.');
     const c = this.toChallenge(v.value, m); this.s.challenges.push(c); this.st.save(); return c;
   }
-  remove(id: string) { this.s.challenges = this.s.challenges.filter(c => c.id !== id); if (this.s.run?.challengeIds.includes(id)) this.s.run = null; this.st.save(); }
+  /** Remove a challenge for good. Not one in the set being done. Removing a variant frees its original for a new one. */
+  remove(id: string) {
+    if (this.s.run?.challengeIds.includes(id)) throw new Error('This challenge is in the set you are doing. Finish or abandon the set first.');
+    const c = this.s.challenges.find(x => x.id === id); if (!c) return;
+    if (c.variantOf) { const o = this.s.challenges.find(x => x.id === c.variantOf); if (o && o.variantId === id) delete o.variantId; }
+    if (c.variantId) { const v = this.s.challenges.find(x => x.id === c.variantId); if (v) delete v.variantOf; }
+    this.s.challenges = this.s.challenges.filter(x => x.id !== id); this.st.save();
+  }
   async generate(materialId: string, o: { count: number; consent?: boolean }): Promise<ChallengeDraft> {
     const m = this.meta(materialId), ai = this.s.ai; if (!m.challenge?.enabled) throw new Error('Turn on challenges for this material first.');
     C.assertConsent(ai, o.consent ? { materialHash: m.hash, host: C.hostOf(ai.baseUrl) } : null, m.hash);
@@ -87,6 +94,14 @@ export class ChallengeService {
     const r = this.rem(), x = C.challengeReminderStep(r.state, { now: this.st.now(), tz, enabled: r.on, pausedDay: r.pausedDay, focusActive, waiting: this.waiting() });
     const changed = x.state.day !== r.state.day || x.state.handled !== r.state.handled; r.state = x.state; if (changed) this.st.save(); return x.send;
   }
+  /** The pool by material (switched on for challenges), newest first; materials past "recent materials" days are marked older. */
+  private groups() {
+    const now = this.st.now(), recent = this.reuse().recentDays * 24 * 3600_000, inRun = new Set(this.s.run?.challengeIds ?? []);
+    return this.s.materials.filter(m => m.challenge?.enabled).map(m => {
+      const addedAt = this.core.d.materials.seen?.[m.hash]?.addedAt ?? m.addedAt, cs = this.s.challenges.filter(c => c.materialId === m.id);
+      return { id: m.id, name: m.name, addedAt, older: now - addedAt >= recent, ready: cs.filter(c => !c.usedBefore).map(c => c.id), done: cs.filter(c => c.usedBefore).map(c => c.id), inRun: cs.filter(c => inRun.has(c.id)).map(c => c.id) };
+    }).sort((a, b) => b.addedAt - a.addedAt);
+  }
   private draft(id: string) { const d = this.s.challengeDrafts.find(x => x.id === id); if (!d) throw new Error('Draft not found.'); return d; }
   removeDraftItem(id: string, i: number) { this.draft(id).challenges.splice(i, 1); this.st.save(); }
   discardDraft(id: string) { this.draft(id); this.s.challengeDrafts = this.s.challengeDrafts.filter(d => d.id !== id); this.st.save(); }
@@ -140,7 +155,8 @@ export class ChallengeService {
     const nowT = this.st.now(), openMs = C.siteUnlockMsOf(this.core.d.quizSettings), opened = Object.entries(this.core.d.unlocks.siteUnlocks).filter(([site, until]) => until > nowT && this.core.d.unlockBy?.[site] === 'challenge').map(([site, until]) => ({ site, until, total: openMs })).sort((a, b) => a.until - b.until);
     return { opened, ready: r.ready, reason: r.reason, eligible: r.eligible, line: r.line, getLink: r.getLink, count: this.core.d.quizSettings.challengeCount, reuse: this.reuse(), kinds: C.CHALLENGE_KINDS,
       reminder: { on: rem.on, pausedToday: rem.pausedDay === C.localClock(this.st.now()).day, waiting: this.waiting() },
-      pool: this.s.challenges.map(c => ({ id: c.id, title: c.title, kind: c.kind, grading: c.spec.grading, used: c.usedBefore, material: c.materialId ? names.get(c.materialId) ?? '' : '', enabled: live.has(c.id), additions: c.additions.length, variant: c.variantOf ? 'is' : c.variantId ? 'added' : c.usedBefore && live.has(c.id) ? (pendingVar.has(c.id) ? 'pending' : 'can') : null, struggled: !!c.struggled, original: c.variantOf ? byId.get(c.variantOf)?.title ?? '' : '' })),
+      groups: this.groups(),
+      pool: this.s.challenges.map(c => ({ inRun: !!this.s.run?.challengeIds.includes(c.id), id: c.id, title: c.title, kind: c.kind, grading: c.spec.grading, used: c.usedBefore, material: c.materialId ? names.get(c.materialId) ?? '' : '', enabled: live.has(c.id), additions: c.additions.length, variant: c.variantOf ? 'is' : c.variantId ? 'added' : c.usedBefore && live.has(c.id) ? (pendingVar.has(c.id) ? 'pending' : 'can') : null, struggled: !!c.struggled, original: c.variantOf ? byId.get(c.variantOf)?.title ?? '' : '' })),
       drafts: this.s.challengeDrafts.map(d => ({ id: d.id, name: d.name, dropped: d.dropped, warnings: d.warnings, provider: d.provider, variantOf: d.variantOf ? byId.get(d.variantOf)?.title ?? '' : null, working: d.working ?? '', items: d.challenges.map(i => ({ title: i.title, kind: i.kind, grading: i.spec.grading })) })),
       run: run && { id: run.id, site: run.site, allDone, block: allDone ? this.core.challengeBlock() : null, items: run.challengeIds.map(id => { const c = byId.get(id)!, s = c.spec, d = run.done[id];
         return { id, title: c.title, kind: c.kind, grading: s.grading, prompt: c.prompt, additions: c.additions.map(a => a.text), done: d ? { method: d.method, detail: d.detail } : null, attemptsLeft: s.grading === 'answer' ? Math.max(0, C.MAX_ANSWER_ATTEMPTS - (run.attempts[id] ?? 0)) : null,

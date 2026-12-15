@@ -578,3 +578,28 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .ulk-open .t { flex: 1; min-width: 0; } .ulk-open .t b { color: var(--ink); } .ulk-open .left { font-weight: 700; font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .ulk-open .bar { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 10%, transparent); margin-top: 8px; overflow: hidden; } .ulk-open .bar i { display: block; height: 100%; background: #16a34a; border-radius: 4px; transition: width .9s linear; }
 @media (prefers-reduced-motion: reduce) { .ulk-open .bar i { transition: none; } }
+/* Challenge pool grouped by material */
+.pgrp { border: 1px solid var(--edge); border-radius: var(--r-inner); background: color-mix(in srgb, var(--accent) 4%, var(--field)); margin: var(--s3) 0; }
+:root:not(.wpage)[data-finish^="glass"] .pgrp { background: color-mix(in srgb, var(--accent) 6%, var(--gl-field)); border-color: var(--gl-line); }
+.pgrp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: var(--r-inner); }
+.pgrp > summary::-webkit-details-marker { display: none; } .pgrp > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pgrp > summary .chev { color: var(--muted); flex: none; transition: transform .15s; } .pgrp[open] > summary .chev { transform: rotate(90deg); }
+.pgrp > summary .ficon { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); flex: none; }
+.pgrp .pname { flex: 1; min-width: 0; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pgrp.older > summary .pname { font-weight: 600; color: var(--ink2); }
+.pgrp .chip.acc { background: color-mix(in srgb, var(--accent) 14%, transparent); color: color-mix(in srgb, var(--accent) 45%, var(--ink)); }
+.pbody { padding: 0 16px 14px; } .pgrp.older .pbody .pgrp { background: var(--surface); }
+.ptools { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; } .ptools .btn svg, .pacts .btn svg { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
+.psec { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.psec::before { content: ''; width: 3px; height: 12px; border-radius: 2px; background: var(--accent); }
+.plist { list-style: none; padding: 0; margin: 0; }
+.pit { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 14px; background: var(--surface); border: 1px solid var(--edge); }
+.ptile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
+.ptile.ok { background: color-mix(in srgb, #16a34a 14%, var(--surface)); color: color-mix(in srgb, #16a34a 70%, var(--ink)); }
+.ptx { flex: 1; min-width: 160px; } .ptx strong { display: block; color: var(--ink); }
+.pmeta { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); } .pmeta .okmark { width: 13px; height: 13px; color: #16a34a; }
+.pacts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; } .pacts .vadded svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.pacts .cfm { font-size: 13px; color: var(--ink); margin-right: 4px; } .pnote { font-size: 12.5px; max-width: 220px; }
+.ppaste { flex-basis: 100%; } .ppaste textarea { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .pgrp > summary .chev { transition: none; } }
+#siteList li.confirming { flex-wrap: wrap; } #siteList li.confirming .rowbtns { flex-basis: 100%; justify-content: flex-end; flex-wrap: wrap; } #siteList .cfm { font-size: 13px; color: var(--ink); margin-right: 6px; }

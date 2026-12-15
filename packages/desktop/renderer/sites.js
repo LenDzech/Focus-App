@@ -56,7 +56,13 @@ window.renderSites = function (s) {
     cb.onchange = async () => { const res = await api.action('setSubdomains', { domain: r.domain, includeSubdomains: cb.checked }); if (res.ok) siteErr.textContent = ''; else { cb.checked = true; gateRefused(r.domain, res.error); } };
     const lab = document.createElement('label'); lab.className = 'switch'; lab.append(cb, ' subdomains ');
     const rm = document.createElement('button'); rm.className = 'btn sm danger'; rm.textContent = 'Remove'; rm.setAttribute('aria-label', `Remove ${r.domain}`);
-    rm.onclick = async () => { const res = await api.action('removeSite', r.domain); if (res.ok) siteErr.textContent = ''; else gateRefused(r.domain, res.error); };
+    rm.onclick = () => { // asks first, in the row: removing is for good, not just for the unlock
+      const keep = [...box.childNodes], go = document.createElement('button'), no = document.createElement('button'), msg = document.createElement('span');
+      go.className = 'btn sm danger'; go.textContent = 'Remove'; no.className = 'btn sm'; no.textContent = 'Cancel'; msg.className = 'cfm'; msg.setAttribute('role', 'alert'); msg.textContent = `Stop blocking ${r.domain} for good? It stays open after the unlock ends.`;
+      box.replaceChildren(msg, go, no); li.classList.add('confirming'); no.focus();
+      no.onclick = () => { box.replaceChildren(...keep); li.classList.remove('confirming'); rm.focus(); };
+      go.onclick = async () => { const res = await api.action('removeSite', r.domain); if (res.ok) siteErr.textContent = ''; else { gateRefused(r.domain, res.error); no.onclick(); } };
+    };
     const until = openUntil(s, r.domain); if (until > s.now) { const c = document.createElement('span'); c.className = 'chip ok nocheck'; c.dataset.until = String(until); c.textContent = `unlocked · ${leftOf(until - s.now)} left`; c.title = 'Unlocked by the quiz or challenges: you can remove it or turn its subdomains off now.'; name.append(document.createElement('br'), c); li.classList.add('open'); }
     box.className = 'rowbtns'; name.className = 'strong'; box.append(lab, rm); li.append(name, box); ul.append(li); });
   }

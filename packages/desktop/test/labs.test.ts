@@ -139,6 +139,18 @@ describe('a set of challenges: grading, honesty about what is verified, and the 
     const v = l.st.s.challenges.find(c => c.variantOf === orig.id)!; expect(v.usedBefore).toBe(false); expect(l.ch.view().pool.find(c => c.id === orig.id)!.variant).toBe('added');
     expect(() => l.ch.variantPrompt(orig.id)).toThrow(/already has a variant/); v.usedBefore = true; expect(() => l.ch.variantPrompt(v.id)).toThrow(/can't have its own variant/);
   });
+  it('the pool by material: newest first, ready and done, older materials marked; removing is refused in the current set and frees a variant slot', async () => {
+    const l = await ready(); for (const n of [1, 2, 3]) l.ch.addManual(l.m.id, MATH(n));
+    l.clock.t += 24 * C.HOUR; const m2 = await l.st.addFile(l.file('two.md', `# Two\n\n${words('two')}`)); l.ch.setUse(m2.id, { enabled: true, kinds: ['math'] }); l.ch.addManual(m2.id, { ...MATH(7), title: 'From two', prompt: 'How many usable hosts are in a /29 network here? Give just the number.' });
+    let g = l.ch.view().groups; expect(g.map(x => x.name)).toEqual(['two.md', 'lab.md']); expect(g[1]).toMatchObject({ older: false }); expect(g[1].ready).toHaveLength(3); expect(g[1].done).toHaveLength(0);
+    l.ch.start('a.com'); const set = l.ch.view().run!.items.map(i => i.id); expect(() => l.ch.remove(set[0])).toThrow(/Finish or abandon the set first/); expect(l.ch.view().pool.find(c => c.id === set[0])!.inRun).toBe(true);
+    l.ch.abandon(); g = l.ch.view().groups; expect(g.find(x => x.name === 'lab.md')!.done.length + g.find(x => x.name === 'two.md')!.done.length).toBe(3);
+    const orig = l.st.s.challenges.find(c => c.usedBefore && c.materialId === l.m.id)!, other = orig.spec.grading === 'answer' ? orig.spec.answers[0] : '';
+    const reply = '```json\n' + JSON.stringify({ variant: { kind: 'math', title: 'Variant of subnet', prompt: 'How many usable hosts are in a /25 network? Give just the number.', answers: [other === '126' ? '127' : '126'] }, working: 'x' }) + '\n```';
+    const d = l.ch.pasteVariant(orig.id, reply); l.ch.activateDraft(d.id); const v = l.st.s.challenges.find(c => c.variantOf === orig.id)!;
+    expect(l.ch.view().pool.find(c => c.id === orig.id)!.variant).toBe('added'); l.ch.remove(v.id); expect(l.ch.view().pool.find(c => c.id === orig.id)!.variant).toBe('can'); // the slot is free again
+    l.clock.t += 15 * 24 * C.HOUR; expect(l.ch.view().groups.every(x => x.older)).toBe(true); // past 14 days: older materials
+  });
   it('challenge reminder: on by default; hourly while challenges wait; never during focus; pause for today; stops when nothing waits', async () => {
     const l = await ready(); for (const n of [1, 2, 3]) l.ch.addManual(l.m.id, MATH(n)); const d0 = new Date(t0 + 24 * C.HOUR), at = (h: number, m = 0) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), h, m).getTime();
     expect(l.ch.view().reminder).toMatchObject({ on: true, pausedToday: false, waiting: { inSet: 0, ready: 3 } });

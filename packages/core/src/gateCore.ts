@@ -121,7 +121,9 @@ export class GateCore {
   ytInfo(id: string, name: unknown, count: unknown) { const l = recordYtInfo(this.d.ytPlaylists ?? [], String(id), name, count, this.now); if (l) { this.d.ytPlaylists = l; this.env.commit(); } }
   ytActiveIds() { return activeYt(this.d.ytPlaylists, this.now).map(p => p.id); }
   ytView() { return ytView(this.d.ytPlaylists, this.now); }
-  removeSite(domain: string) { if (this.d.sites.some(r => r.domain === domain)) this.requireGate(domain, `remove ${domain}`); this.d.sites = this.d.sites.filter(r => r.domain !== domain); this.d.sitesAt = this.now; this.env.commit(); }
+  removeSite(domain: string) { if (this.d.sites.some(r => r.domain === domain)) this.requireGate(domain, `remove ${domain}`); this.d.sites = this.d.sites.filter(r => r.domain !== domain); this.d.sitesAt = this.now;
+    // its unlock and countdown go too: the site is no longer blocked at all
+    if (this.d.unlocks.siteUnlocks[domain] !== undefined) { const { [domain]: _, ...rest } = this.d.unlocks.siteUnlocks; this.d.unlocks = { ...this.d.unlocks, siteUnlocks: rest }; } if (this.d.unlockBy?.[domain]) { const { [domain]: _b, ...rb } = this.d.unlockBy; this.d.unlockBy = rb; } this.env.commit(); }
   recordInterception(site: string, at: number) {
     if (!this.listed(site) || this.d.interceptions.some(i => i.at === at && i.site === site)) return;
     this.d.interceptions = [...this.d.interceptions, { at, site }].slice(-5000); this.env.commit();
@@ -343,7 +345,7 @@ export class GateCore {
       active: aq && cur ? { mode: aq.mode, site: aq.site, index: aq.index, count: aq.questionIds.length, remainingMs: Math.min(DEFAULTS.questionSec * 1000, Math.max(0, aq.deadline - now)), required: aq.required, focusActive: aq.focusActive, question: aq.awaiting ? { prompt: '', kind: cur.kind } : { prompt: cur.prompt, kind: cur.kind, options: cur.options },
         checkpoint: aq.awaiting ? { answered: aq.index, remaining: aq.questionIds.length - aq.index, total: aq.questionIds.length, passMark: Math.floor((85 * aq.questionIds.length + 99) / 100), graceMinutes: Math.round(DEFAULTS.graceUnlockMs / MIN), fullMinutes: Math.round(siteUnlockMsOf(d.quizSettings) / MIN) } : null } : null,
       lastResult: d.lastResult ? lastResult : null,
-      unlocks: [...(d.unlocks.allUnlockUntil && d.unlocks.allUnlockUntil > now ? [{ site: '*', until: d.unlocks.allUnlockUntil, by: 'quiz' as const }] : []), ...Object.entries(d.unlocks.siteUnlocks).filter(([, u]) => u > now).map(([site, until]) => ({ site, until, by: d.unlockBy?.[site] ?? 'quiz' as const }))],
+      unlocks: [...(d.unlocks.allUnlockUntil && d.unlocks.allUnlockUntil > now ? [{ site: '*', until: d.unlocks.allUnlockUntil, by: 'quiz' as const }] : []), ...Object.entries(d.unlocks.siteUnlocks).filter(([site, u]) => u > now && d.sites.some(r => r.domain === site)).map(([site, until]) => ({ site, until, by: d.unlockBy?.[site] ?? 'quiz' as const }))],
       emergency: { hasPending: !!d.emergency.pending, reason: d.emergency.pending?.reason ?? null, waitRemainingMs: waitRemainingMs(d.emergency, now), activeUntil: isBypassActive(d.emergency, now) ? d.emergency.activeUntil : null },
     };
   }

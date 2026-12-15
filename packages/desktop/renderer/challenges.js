@@ -15,7 +15,7 @@ document.addEventListener('click', e => { if (e.target && e.target.id === 'tab-c
 $('chalStart').addEventListener('click', async () => { const r = await api.action('challengeStart', { site: $('chalSite').value }); $('chalErr').textContent = r.ok ? '' : r.error; chPull(true); });
 $('chalCount').addEventListener('change', async () => { const r = await api.action('settings', { challengeCount: +$('chalCount').value }); $('chalErr').textContent = r.ok ? '' : r.error; chPull(true); });
 // "Get challenges": to where challenges are added (the chatbot buttons of a switched-on material, or the Materials tab to switch one on)
-$('chalGet').addEventListener('click', e => { e.preventDefault(); const b = document.querySelector('#chMats button'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } else if (window.selectTab) window.selectTab('materials'); else document.getElementById('tab-materials')?.click(); });
+$('chalGet').addEventListener('click', e => { e.preventDefault(); const b = document.querySelector('#poolList .ptools button'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } else if (window.selectTab) window.selectTab('materials'); else document.getElementById('tab-materials')?.click(); });
 $('runAbandon').addEventListener('click', async () => { for (const k of Object.keys(fb)) delete fb[k]; await api.action('challengeAbandon'); chPull(true); });
 $('runFinish').addEventListener('click', async () => { const r = await api.action('challengeFinish'); $('runErr').textContent = r.ok ? '' : r.error; chPull(true); });
 
@@ -24,7 +24,7 @@ function draw() {
   drawOpen();
   const busy = !!ch.run; $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.line; $('chalGet').hidden = busy || !ch.getLink; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
   if (changed(sel, sites)) { sel.replaceChildren(...list.map(x => Q('option', { value: x.domain, textContent: x.domain }))); if (cur) sel.value = cur; }
-  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawChatbot(); drawDrafts(); drawSettings();
+  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawDrafts(); drawSettings();
 }
 function drawRun() {
   const run = ch.run; $('runCard').hidden = !run; if (!run) return; $('runTitle').textContent = `Your challenges (unlocking ${run.site})`;
@@ -56,19 +56,55 @@ function item(it) {
     w.append(Q('div', { className: 'muted', textContent: `${it.instructions} This is recorded as self-reported and unverified.` }), input, Q('div', { className: 'form' }, att, nm, go)); go.onclick = () => send({ text: input.value, file: files[it.id] }); }
   w.append(msg); return w;
 }
+// The pool, grouped by material (newest first): READY then DONE; materials past "recent materials" days fold into "Older materials".
+const SVG = (d, cls) => { const w = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); w.setAttribute('viewBox', '0 0 24 24'); w.setAttribute('width', '18'); w.setAttribute('height', '18'); w.setAttribute('fill', 'none'); w.setAttribute('stroke', 'currentColor'); w.setAttribute('stroke-width', '2'); w.setAttribute('stroke-linecap', 'round'); w.setAttribute('stroke-linejoin', 'round'); w.setAttribute('aria-hidden', 'true'); if (cls) w.setAttribute('class', cls); w.innerHTML = d; return w; };
+const IC = { chev: '<path d="m9 6 6 6-6 6"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>', box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', plus: '<path d="M12 5v14M5 12h14"/>', spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  networking: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/>', code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>', math: '<path d="M18 5H7l6 7-6 7h11"/>', other: '<path d="M4 12h2M8 8v8M12 5v14M16 9v6M20 11v2"/>' };
+const openState = (() => { try { return JSON.parse(localStorage.getItem('focus.chGroups') || '{}'); } catch { return {}; } })();
+const rememberOpen = (key, on) => { openState[key] = on; try { localStorage.setItem('focus.chGroups', JSON.stringify(openState)); } catch { /* storage unavailable: forget */ } };
+function confirmIn(box, text, yes, onYes) { // asks in place, instead of a browser dialog
+  const keep = [...box.childNodes], go = Q('button', { className: 'btn sm danger', textContent: yes }), no = Q('button', { className: 'btn sm', textContent: 'Cancel' }), msg = Q('span', { className: 'cfm', textContent: text, role: 'alert' });
+  box.replaceChildren(msg, go, no); no.focus(); no.onclick = () => { box.replaceChildren(...keep); keep.find(n => n.tagName === 'BUTTON')?.focus(); }; go.onclick = onYes;
+}
+function row(c) {
+  const li = Q('li', { className: 'pit' }), tile = Q('span', { className: 'ptile' + (c.variant === 'added' ? ' ok' : '') }); tile.append(SVG(c.variant === 'added' ? IC.check : IC[c.kind] || IC.other));
+  const meta = Q('span', { className: 'pmeta' }); if (c.grading !== 'evidence') meta.append(SVG(IC.check, 'okmark')); meta.append(`${kindLabel[c.kind]} · ${gradeLabel[c.grading]}${c.struggled && c.used ? ' · struggled' : ''}`);
+  const box = Q('div', { className: 'pacts' }), info = Q('div', { className: 'ptx' }, Q('strong', { textContent: c.title }), meta);
+  if (c.variant === 'can' || c.variant === 'pending') { const cp = Q('button', { className: 'btn sm' }), ps = Q('button', { className: 'btn sm', textContent: 'Paste variant' }); cp.append(SVG(IC.spark), 'Make a variant');
+    cp.dataset.help = 'chVariantTip'; cp.setAttribute('aria-describedby', 'chVariantTip'); cp.setAttribute('aria-label', `Make a variant: ${c.title}`); ps.setAttribute('aria-label', `Paste variant: ${c.title}`);
+    const msg = Q('span', { className: 'muted', role: 'status' }); cp.onclick = async () => { const r = await api.action('challengeVariantPrompt', c.id); if (!r.ok) { msg.textContent = r.error; return; } await api.action('copyText', r.value.text); msg.textContent = 'Copied.'; };
+    ps.onclick = () => { const t = Q('textarea', { rows: 6 }), ok = Q('button', { className: 'btn primary', textContent: 'Read variant' }), cancel = Q('button', { className: 'btn', textContent: 'Cancel' }), err = Q('span', { className: 'err', role: 'alert' }); t.setAttribute('aria-label', `Paste the chatbot's answer for a variant of ${c.title}`);
+      li.append(Q('div', { className: 'ppaste' }, t, Q('div', { className: 'form' }, ok, cancel), err)); t.focus(); cancel.onclick = () => { $('poolList').__sig = ''; drawPool(); };
+      ok.onclick = async () => { const r = await api.action('challengeVariantPaste', { id: c.id, text: t.value }); if (r.ok) { $('poolList').__sig = ''; chPull(true); setTimeout(() => $('chDraftCard') && $('chDraftCard').scrollIntoView({ block: 'nearest' }), 300); } else err.textContent = r.error; }; };
+    box.append(cp, ps, msg); if (c.variant === 'pending') box.append(Q('span', { className: 'chip info', textContent: 'Variant waiting for review' })); }
+  else if (c.variant === 'added') { const v = Q('span', { className: 'chip ok vadded' }); v.append(SVG(IC.check), 'Variant added'); box.append(v); }
+  if (c.inRun) box.append(Q('span', { className: 'muted pnote', textContent: 'In your current set: finish or abandon it to remove this.' }));
+  else { const rm = Q('button', { className: 'btn sm', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove challenge ${c.title}`);
+    rm.onclick = () => confirmIn(box, `Remove '${c.title}'? It won't come back.`, 'Remove', async () => { const r = await api.action('challengeRemove', c.id); if (!r.ok) $('chMsg').textContent = r.error; $('poolList').__sig = ''; chPull(true); }); box.append(rm); }
+  li.append(tile, info, box); return li;
+}
+function group(g, byId, older) {
+  const d = Q('details', { className: 'pgrp' }), key = 'm:' + g.id; d.open = key in openState ? openState[key] : g.first; d.addEventListener('toggle', () => rememberOpen(key, d.open));
+  const sum = Q('summary'); sum.append(SVG(IC.chev, 'chev'), SVG(IC.file, 'ficon'), Q('span', { className: 'pname', textContent: g.name }), Q('span', { className: 'chip ' + (g.ready.length ? 'acc' : ''), textContent: `${g.ready.length} ready` }), Q('span', { className: 'chip', textContent: `${g.done.length} done` })); d.append(sum);
+  const body = Q('div', { className: 'pbody' }), cp = Q('button', { className: 'btn sm' }), ps = Q('button', { className: 'btn sm' }); cp.append(SVG(IC.copy), 'Copy chatbot prompt'); ps.append(SVG(IC.plus), 'Paste challenges');
+  cp.dataset.help = 'chPromptTip'; cp.setAttribute('aria-describedby', 'chPromptTip'); cp.setAttribute('aria-label', `Copy chatbot prompt: ${g.name}`); ps.setAttribute('aria-label', `Paste challenges: ${g.name}`);
+  cp.onclick = async () => { const r = await api.action('challengePrompt', g.id); if (!r.ok) { $('chMsg').textContent = r.error; return; } await api.action('copyText', r.value.text); $('chMsg').textContent = r.value.truncated ? 'Copied. The material was long, so only its first part is included.' : 'Copied.'; };
+  ps.onclick = () => { pasteFor = g.id; $('chPasteLabel').textContent = `Paste the chatbot's answer for ${g.name}`; $('chPasteErr').textContent = ''; const box = $('chPasteBox'); body.insertBefore(box, tools.nextSibling); box.hidden = false; $('chPasteText').focus(); };
+  const tools = Q('div', { className: 'ptools' }, cp, ps); body.append(tools);
+  for (const [label, ids] of [['READY', g.ready], ['DONE', g.done]]) { if (!ids.length) continue; body.append(Q('p', { className: 'psec', textContent: label })); const ul = Q('ul', { className: 'plist' }); ids.forEach(id => byId.has(id) && ul.append(row(byId.get(id)))); body.append(ul); }
+  if (!g.ready.length && !g.done.length) body.append(Q('p', { className: 'muted', textContent: 'No challenges from this material yet. Copy the chatbot prompt, or write one below.' }));
+  d.append(body); return d;
+}
+let pasteFor = null;
 function drawPool() {
-  const ul = $('poolList'); if (!changed(ul, JSON.stringify(ch.pool))) return; ul.replaceChildren(); if (!ch.pool.length) ul.append(Q('li', { className: 'muted', textContent: 'No challenges yet. Turn on challenges for a material, then generate or write some.' }));
-  ch.pool.forEach(c => { const li = Q('li', { className: 'matrow' }), info = Q('div', {}, Q('strong', { textContent: c.title }), Q('div', { className: 'muted', textContent: `${kindLabel[c.kind]} · ${gradeLabel[c.grading]}${c.material ? ` · ${c.material}` : ''}${c.additions ? ` · ${c.additions} addition(s)` : ''}${c.used ? ' · used before' : ''}${c.enabled ? '' : ' · material switched off'}` }));
-    const rm = Q('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove challenge ${c.title}`); rm.onclick = async () => { await api.action('challengeRemove', c.id); chPull(true); }; const box = Q('div', { className: 'rowbtns' }, rm);
-    if (c.variant === 'can' || c.variant === 'pending') { const cp = Q('button', { className: 'btn', textContent: 'Make a variant' }), ps = Q('button', { className: 'btn', textContent: 'Paste variant' });
-      cp.dataset.help = 'chVariantTip'; cp.setAttribute('aria-describedby', 'chVariantTip'); cp.setAttribute('aria-label', `Make a variant: ${c.title}`); ps.setAttribute('aria-label', `Paste variant: ${c.title}`);
-      const msg = Q('span', { className: 'muted', role: 'status' }); cp.onclick = async () => { const r = await api.action('challengeVariantPrompt', c.id); if (!r.ok) { msg.textContent = r.error; return; } await api.action('copyText', r.value.text); msg.textContent = 'Copied.'; };
-      ps.onclick = () => { const t = Q('textarea', { rows: 6 }), ok = Q('button', { className: 'btn primary', textContent: 'Read variant' }), cancel = Q('button', { className: 'btn', textContent: 'Cancel' }), err = Q('span', { className: 'err', role: 'alert' }); t.setAttribute('aria-label', `Paste the chatbot's answer for a variant of ${c.title}`);
-        box.replaceChildren(t, Q('div', { className: 'form' }, ok, cancel), err); t.focus(); cancel.onclick = () => { ul.__sig = ''; drawPool(); };
-        ok.onclick = async () => { const r = await api.action('challengeVariantPaste', { id: c.id, text: t.value }); if (r.ok) { ul.__sig = ''; chPull(true); setTimeout(() => $('chDraftCard') && $('chDraftCard').scrollIntoView({ block: 'nearest' }), 300); } else err.textContent = r.error; }; };
-      box.prepend(cp, ps, msg); if (c.variant === 'pending') box.append(Q('span', { className: 'chip info', textContent: 'Variant waiting for review' })); }
-    else if (c.variant === 'added') box.prepend(Q('span', { className: 'chip ok', textContent: 'Variant added' }));
-    li.append(info, box); ul.append(li); });
+  const host = $('poolList'); if (!changed(host, JSON.stringify([ch.groups, ch.pool]))) return; const pb = $('chPasteBox'); pb.hidden = true; host.parentNode.insertBefore(pb, host); host.replaceChildren();
+  const byId = new Map(ch.pool.map(c => [c.id, c])), recent = ch.groups.filter(g => !g.older), older = ch.groups.filter(g => g.older);
+  if (!ch.groups.length) { host.append(Q('p', { className: 'muted', textContent: 'Turn on challenges for a material (Materials tab) to get challenges from a chatbot, or write some below.' })); return; }
+  recent.forEach((g, i) => host.append(group({ ...g, first: i === 0 }, byId)));
+  if (older.length) { const d = Q('details', { className: 'pgrp older' }); d.open = !!openState.older; d.addEventListener('toggle', () => rememberOpen('older', d.open)); const n = older.reduce((a, g) => a + g.ready.length + g.done.length, 0), sum = Q('summary');
+    sum.append(SVG(IC.chev, 'chev'), SVG(IC.box, 'ficon'), Q('span', { className: 'pname', textContent: `Older materials (${older.length}) · no longer come back` }), Q('span', { className: 'chip', textContent: `${n} challenge${n === 1 ? '' : 's'}` })); d.append(sum);
+    const body = Q('div', { className: 'pbody' }); older.forEach(g => body.append(group({ ...g, first: false }, byId, true))); d.append(body); host.append(d); }
 }
 const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
 function showFields() { const k = $('wKind').value; $('wCode').hidden = k !== 'code'; $('wAns').hidden = k !== 'math'; $('wPat').hidden = k !== 'networking'; $('wEv').hidden = k !== 'other'; }
@@ -77,17 +113,7 @@ function drawWriter() { const sel = $('wMat'), on = ch.materials.filter(m => m.c
 $('wAdd').addEventListener('click', async () => { const k = $('wKind').value, b = { kind: k, title: $('wTitle').value, prompt: $('wPrompt').value };
   try { if (k === 'code') Object.assign(b, { language: $('wLang').value, fn: $('wFn').value, starter: $('wStarter').value, cases: JSON.parse($('wCases').value || '[]') }); else if (k === 'math') b.answers = lines($('wAnswers').value); else if (k === 'networking') b.patterns = lines($('wPatterns').value); else b.instructions = $('wInstr').value; } catch { $('wErr').textContent = 'The test cases are not valid JSON.'; return; }
   const r = await api.action('challengeAdd', { materialId: $('wMat').value, input: b }); $('wErr').textContent = r.ok ? '' : r.error; if (r.ok) { ['wTitle', 'wPrompt', 'wFn', 'wStarter', 'wCases', 'wAnswers', 'wPatterns', 'wInstr'].forEach(i => { $(i).value = ''; }); chPull(true); } });
-// Get challenges from any chatbot: copy a prompt with the material's text, paste the answer back into the review list. Nothing is sent by the app.
-let pasteFor = null;
-function drawChatbot() {
-  const ul = $('chMats'), on = ch.materials.filter(m => m.challenge && m.challenge.enabled); if (!changed(ul, JSON.stringify(on.map(m => [m.id, m.name])))) return; ul.replaceChildren();
-  if (!on.length) ul.append(Q('li', { className: 'muted', textContent: 'Turn on challenges for a material (Materials tab) to get challenges from a chatbot.' }));
-  on.forEach(m => { const cp = Q('button', { className: 'btn', textContent: 'Copy chatbot prompt' }), ps = Q('button', { className: 'btn', textContent: 'Paste challenges' });
-    cp.dataset.help = 'chPromptTip'; cp.setAttribute('aria-describedby', 'chPromptTip'); cp.setAttribute('aria-label', `Copy chatbot prompt: ${m.name}`); ps.setAttribute('aria-label', `Paste challenges: ${m.name}`);
-    cp.onclick = async () => { const r = await api.action('challengePrompt', m.id); if (!r.ok) { $('chMsg').textContent = r.error; return; } await api.action('copyText', r.value.text); $('chMsg').textContent = r.value.truncated ? 'Copied. The material was long, so only its first part is included.' : 'Copied.'; };
-    ps.onclick = () => { pasteFor = m.id; $('chPasteLabel').textContent = `Paste the chatbot's answer for ${m.name}`; $('chPasteErr').textContent = ''; $('chPasteBox').hidden = false; $('chPasteText').focus(); };
-    ul.append(Q('li', {}, Q('span', { textContent: m.name }), Q('div', { className: 'form' }, cp, ps))); });
-}
+// Get challenges from any chatbot: the buttons are in each material's group (drawPool); one paste box moves to the group it is for.
 $('chPasteCancel').addEventListener('click', () => { pasteFor = null; $('chPasteBox').hidden = true; $('chPasteText').value = ''; });
 $('chPasteRead').addEventListener('click', async () => {
   const r = await api.action('challengePaste', { materialId: pasteFor, text: $('chPasteText').value }); $('chPasteErr').textContent = r.ok ? '' : r.error; if (!r.ok) return;

@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Challenge pool grouped by material, newest first: each material folds open with "N ready" and "N done" chips, its own Copy chatbot prompt and Paste challenges buttons, and READY and DONE sections. Rows show a kind icon (a green check once a variant is added), the grading, and "struggled". Materials older than "recent materials" fold into "Older materials · no longer come back". Open and closed groups are remembered.
+- Removing a challenge or a blocked site now asks first, in place.
+
+### Fixed
+- A challenge in the set you're doing can't be removed (it used to cancel the set); removing a variant frees its original for a new one.
+- Removing a blocked site also clears its unlock and countdown everywhere (Challenges, Quiz, Sites).
 - Unlock countdowns: a site opened by challenges shows a green strip with a live countdown on the Challenges tab ("youtube.com is open · blocked again at 10:21 AM", time left, a shrinking bar); quiz unlocks stay in the Quiz tab's Active unlocks. On the Sites tab, unlocked sites move to the top with "unlocked · 58:17 left" under the name, then return to their place.
 - Challenges: done challenges come back on their own, only to fill a gap when there aren't enough new ones: from materials added in the last 14 days, after 7 days (3 if you struggled), at most 1 per set, struggled ones first. All four numbers can be changed in Settings > Challenges.
 - "Make a variant" replaces "Add something new": copies a chatbot prompt with the done challenge and its material; the pasted variant (same skill, different details, with the chatbot's working) goes to review and is refused if it isn't really different. One variant per challenge.
