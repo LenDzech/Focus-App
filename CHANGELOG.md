@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Redesigned "Unlock with a quiz" card (desktop app, extension and phone): a large badge, the usable-question count as a chip, a small checklist-and-padlock picture, a rounded site picker with a globe, the pass rule in a tinted box with the minutes in bold, a larger Start quiz button, and the reason it can't start in a red box. At 0 usable questions Start quiz greys out with a padlock, like Start challenges, and points to that box.
+- Redesigned "Last quiz" card: a badge and chip for the verdict with the time, Right / Score / Unlock boxes, and the result in a note coloured by how it went (green passed, amber close, red cooldown). It is only as tall as its content, and the same card is the "Quiz complete" dialog.
+
+### Fixed
+- An open Remove question or paste box in the challenge pool no longer disappears when the pool refreshes.
 - Challenge pool grouped by material, newest first: each material folds open with "N ready" and "N done" chips, its own Copy chatbot prompt and Paste challenges buttons, and READY and DONE sections. Rows show a kind icon (a green check once a variant is added), the grading, and "struggled". Materials older than "recent materials" fold into "Older materials · no longer come back". Open and closed groups are remembered.
 - Removing a challenge or a blocked site now asks first, in place.
 

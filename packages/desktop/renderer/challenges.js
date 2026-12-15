@@ -98,7 +98,8 @@ function group(g, byId, older) {
 }
 let pasteFor = null;
 function drawPool() {
-  const host = $('poolList'); if (!changed(host, JSON.stringify([ch.groups, ch.pool]))) return; const pb = $('chPasteBox'); pb.hidden = true; host.parentNode.insertBefore(pb, host); host.replaceChildren();
+  const host = $('poolList'); if (host.__sig && host.querySelector('.pacts .cfm, .ppaste')) return; // keep an open Remove question or paste box until it is answered
+  if (!changed(host, JSON.stringify([ch.groups, ch.pool]))) return; const pb = $('chPasteBox'); pb.hidden = true; host.parentNode.insertBefore(pb, host); host.replaceChildren();
   const byId = new Map(ch.pool.map(c => [c.id, c])), recent = ch.groups.filter(g => !g.older), older = ch.groups.filter(g => g.older);
   if (!ch.groups.length) { host.append(Q('p', { className: 'muted', textContent: 'Turn on challenges for a material (Materials tab) to get challenges from a chatbot, or write some below.' })); return; }
   recent.forEach((g, i) => host.append(group({ ...g, first: i === 0 }, byId)));

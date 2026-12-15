@@ -29,7 +29,21 @@ async function edit(id) { const r = await api.action('getQuestion', id); if (!r.
   $('formTitle').textContent = 'Edit question'; $('qSave').textContent = 'Save changes'; $('qCancel').hidden = false; $('qPrompt').focus(); }
 
 // ---- quiz ----
-$('quizStart').addEventListener('click', async () => { const r = await api.action('quizStart', { site: $('quizSite').value }); $('quizErr').textContent = r.ok ? '' : r.error; });
+$('quizStart').addEventListener('click', async () => { const r = await api.action('quizStart', { site: $('quizSite').value }); setQuizErr(r.ok ? '' : r.error); });
+// The red box under Start quiz: hidden when empty; Start quiz points to it while it explains why the quiz can't start.
+function setQuizErr(msg) { const p = $('quizErr'), key = typeof msg === 'string' ? msg : msg.key;
+  if (p.dataset.k !== key) { p.dataset.k = key; p.replaceChildren(...(typeof msg === 'string' ? [msg] : msg.parts.map(x => typeof x === 'string' ? x : E('i', { textContent: x.i })))); }
+  $('quizErrBox').hidden = !key; if (key && $('quizStart').disabled) $('quizStart').setAttribute('aria-describedby', 'quizErr'); else $('quizStart').removeAttribute('aria-describedby'); }
+const NO_MATERIAL = { key: 'no-material', parts: ['Add ', { i: 'study material' }, ' first (Materials tab in the desktop app), or ', { i: 'your own' }, ' questions on the Study tab.'] };
+const pctOf = r => r.total ? Math.round(r.correct / r.total * 100) : 0;
+const when = at => { const d = new Date(at), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${t}`; };
+// Last quiz: the verdict as a chip and badge, right / score / unlock, and the result in a note coloured by how it went.
+function renderResult(r, s) { const pass = r.verdict === 'pass' || r.verdict === 'perfect' || r.verdict === 'grace', tone = pass ? 'ok' : r.verdict === 'retry' ? 'warn' : 'bad';
+  const label = r.verdict === 'perfect' ? 'Perfect score' : r.verdict === 'grace' ? 'Stopped early' : pass ? 'Passed' : r.verdict === 'cooldown' ? 'Not passed · cooldown' : 'Not passed';
+  $('resultBadge').className = 'qbadge ' + tone; const chipEl = $('resultChip'); chipEl.className = 'chip ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad'); chipEl.textContent = `${label} · ${when(r.at)}`;
+  $('resRight').textContent = `${r.correct} / ${r.total}`; $('resScore').textContent = `${pctOf(r)}%`;
+  const min = ms => `${Math.round(ms / 60000)} min`; $('resUnlock').textContent = r.unlock === 'all' ? `All · ${min(s.settings.allUnlockMs)}` : r.unlock === 'site' ? min(s.settings.siteUnlockMs) : r.unlock === 'grace' ? 'Short' : 'None';
+  $('resultNote').className = 'qnote ' + tone; $('resultMsg').textContent = r.message; }
 $('cpGo').addEventListener('click', async () => { const r = await api.action('quizContinue'); if (!r.ok) $('cpErr').textContent = r.error; });
 $('cpStop').addEventListener('click', async () => { const r = await api.action('quizStop'); if (!r.ok) $('cpErr').textContent = r.error; });
 $('qSubmit').addEventListener('click', () => { const v = $('shortIn')?.value ?? ''; if (!v.trim()) { $('qWarn').textContent = 'Type an answer, or wait for the timer to run out.'; return; } answer(v, null); });
@@ -83,10 +97,12 @@ window.renderQuiz = function (s) {
   if (q.cooldownStatus === 'cooling') chip(chips, `Cooldown: ${fmtLong(q.cooldownRemainingMs)} left`, true);
   else if (q.cooldownStatus === 'hard-quiz-due') chip(chips, `Harder quiz due (${q.hardAttempt === 2 ? 'final attempt' : 'first attempt'})`, true);
   if (s.focusActive) chip(chips, 'Focus Mode: only a perfect score unlocks', true);
-  chip(chips, `${q.bank.usable} usable questions`);
-  $('quizNote').textContent = q.cooldownStatus === 'hard-quiz-due' ? `Harder quiz: 30 questions needing 28 correct. With fewer eligible questions (${q.bank.usable} now), it uses all of them and needs 28/30 of them, rounded up.` : `Pass at 85%. A normal pass unlocks the chosen site for ${Math.round(s.settings.siteUnlockMs / 60000)} minutes; a perfect score unlocks all your sites for ${Math.round(s.settings.allUnlockMs / 60000)} minutes.`;
+  { const c = E('span', { className: 'chip qcount' }); c.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'; c.append(`${q.bank.usable} usable question${q.bank.usable === 1 ? '' : 's'}`); chips.append(c); }
+  { const n = $('quizNote'), hard = q.cooldownStatus === 'hard-quiz-due', site = Math.round(s.settings.siteUnlockMs / 60000), all = Math.round(s.settings.allUnlockMs / 60000), key = hard ? `h${q.bank.usable}` : `n${site}-${all}`;
+    if (n.dataset.k !== key) { n.dataset.k = key; if (hard) n.textContent = `Harder quiz: 30 questions needing 28 correct. With fewer eligible questions (${q.bank.usable} now), it uses all of them and needs 28/30 of them, rounded up.`;
+      else n.replaceChildren('Pass at 85%. A normal pass unlocks the chosen site for ', E('b', { textContent: `${site} minutes` }), '; a perfect score unlocks all your sites for ', E('b', { textContent: `${all} minutes` }), '.'); } }
   const can = q.availability.normalQuiz || q.availability.hardQuiz; $('quizStart').disabled = !!q.active || !s.sites.length || !can;
-  if (!holding) $('quizErr').textContent = q.active || can ? '' : q.cooldownStatus === 'cooling' ? 'Quizzes are paused during the cooldown.' : !mat ? 'Add study material first (Materials tab in the desktop app, or your own questions on the Study tab).' : b.nextEligibleAt ? `Every question you can take now was answered correctly; the next ones are back in ${fmtLong(b.nextEligibleAt - s.now)}. You can also add new material.` : 'No questions are ready right now. Add new material (Materials tab in the desktop app, or new questions on the Study tab).'; if (!holding) $('startCard').hidden = !!q.active;
+  if (!holding) setQuizErr(q.active || can ? '' : q.cooldownStatus === 'cooling' ? 'Quizzes are paused during the cooldown.' : !mat ? NO_MATERIAL : b.nextEligibleAt ? `Every question you can take now was answered correctly; the next ones are back in ${fmtLong(b.nextEligibleAt - s.now)}. You can also add new material.` : 'No questions are ready right now. Add new material (Materials tab in the desktop app, or new questions on the Study tab).'); if (!holding) $('startCard').hidden = !!q.active;
   if (!holding) {
   // active question
   const a0 = q.active, cp = a0 && a0.checkpoint, a = cp ? null : a0; $('activeCard').hidden = !a; $('cpCard').hidden = !cp; if (a0) quizHere = true;
@@ -105,7 +121,7 @@ window.renderQuiz = function (s) {
     const sec = Math.ceil(a.remainingMs / 1000), mark = `${a.index}-${sec <= 5 ? 5 : sec <= 10 ? 10 : 0}`; if ((sec <= 10) && mark !== announced) { announced = mark; document.getElementById('sr').textContent = `${sec <= 5 ? 5 : 10} seconds left`; } }
   else { activeKey = ''; window.__q = null; }
   // result
-  const r = q.lastResult; $('resultCard').hidden = !r; if (!r) closeResult(false); if (r) { $('resultMsg').textContent = r.message; $('resultInvite').hidden = !r.inviteFresh; if (r.at !== lastResultAt) { lastResultAt = r.at; $('review').hidden = true; $('review').replaceChildren(); if (quizHere) { quizHere = false; openResult(); if (window.cheer) cheer(quizCheer(r)); } } }
+  const r = q.lastResult; $('resultCard').hidden = !r; if (!r) closeResult(false); if (r) { renderResult(r, s); $('resultInvite').hidden = !r.inviteFresh; if (r.at !== lastResultAt) { lastResultAt = r.at; $('review').hidden = true; $('review').replaceChildren(); if (quizHere) { quizHere = false; openResult(); if (window.cheer) cheer(quizCheer(r)); } } }
   }
   // unlocks
   const ul = $('unlockList'), mine = q.unlocks.filter(u => u.by !== 'challenge'); ul.replaceChildren(); if (!mine.length) ul.append(E('li', { className: 'muted', textContent: 'No unlocks active.' })); // challenge unlocks show on the Challenges tab
