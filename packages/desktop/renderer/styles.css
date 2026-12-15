@@ -630,7 +630,7 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .qsite label { font-size: 17px; font-weight: 600; color: var(--ink); }
 .qsel { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border: 1px solid var(--edge); border-radius: var(--r-pill); background: var(--surface); min-width: 230px; max-width: 100%; color: var(--muted); position: relative; }
 .qsel:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-#startCard .qsel select, :root:not(.wpage)[data-finish] #startCard .qsel select { flex: 1; min-width: 0; width: auto; height: auto; min-height: 0; border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; font: inherit; font-weight: 600; font-size: 15px; color: var(--ink); appearance: none; -webkit-appearance: none; outline: none; cursor: pointer; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:is(#startCard, #addCard) .qsel select, :root:not(.wpage)[data-finish] :is(#startCard, #addCard) .qsel select { flex: 1; min-width: 0; width: auto; height: auto; min-height: 0; border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; font: inherit; font-weight: 600; font-size: 15px; color: var(--ink); appearance: none; -webkit-appearance: none; outline: none; cursor: pointer; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .qsel .qchev { color: var(--ink); pointer-events: none; }
 :root:not(.wpage)[data-finish^="glass"] .qsel { background: var(--gl-field); }
 .qcall, .qbad, .qnote { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: var(--r-inner); line-height: 1.55; }
@@ -658,4 +658,31 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .qnote.warn { background: var(--warn-bg); border: 1px solid color-mix(in srgb, var(--warn-fg) 20%, transparent); } .qnote.warn > svg { color: var(--warn-fg); }
 .qnote.bad { background: var(--bad-bg); border: 1px solid color-mix(in srgb, var(--bad-fg) 20%, transparent); } .qnote.bad > svg { color: var(--bad-fg); }
 .qres .invite { margin: 0; }
-@media (max-width: 720px) { .qcard .qhead { padding-right: 0; } .qart { display: none; } .qstats { grid-template-columns: 1fr; } .qsel { min-width: 0; width: 100%; } }
+@media (max-width: 720px) { .qcard .qhead { padding-right: 0; } .qart { display: none; } .qstats { gap: 8px; } .qstats > div { padding: 10px; } .qstats b { font-size: 18px; } .qsel { min-width: 0; width: 100%; } }
+
+/* Study tab, in the same style as the quiz cards */
+#view-study > .card { align-self: start; }
+@container (min-width: 720px) { #view-study { grid-auto-flow: row dense; } #view-study > #addCard { grid-row: span 2; } #view-study > .qwide { grid-column: 1 / -1; } }
+.qcard.qplain .qhead { padding-right: 0; min-height: 0; }
+#bankCard > .chips { margin: -4px 0 0; }
+.qart .qa-white { stroke: var(--surface); }
+.qabout .qinfo { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 0; padding: 0; cursor: pointer; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: color-mix(in srgb, var(--accent) 50%, var(--ink)); box-shadow: none; }
+.qabout .qinfo[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 50%, var(--ink)); color: var(--surface); }
+.qabout .qinfo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qabout-t { display: block; font-weight: 700; color: var(--ink); } .qabout p { margin: 4px 0 0; }
+.qfield { display: flex; flex-direction: column; gap: 8px; font-weight: 600; color: var(--ink); min-width: 0; }
+.qfield textarea, .qfield input { width: 100%; }
+.qtwo { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 14px; align-items: end; }
+.qtwo[hidden] { display: none; }
+.qhelp { color: var(--muted); margin: 0; line-height: 1.55; }
+.qlocked { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; margin: 0; }
+.qrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.qrows li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-inner); background: var(--field); border: 1px solid var(--edge); }
+:root:not(.wpage)[data-finish^="glass"] .qrows li { background: var(--gl-field); }
+.qrows .qp { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); }
+.qrows .qk { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.qrows .btn { min-height: 34px; padding: 0 14px; }
+.qrows .chip svg { margin-right: 4px; vertical-align: -1px; }
+.qrows li.qempty { display: block; background: none; border: 1.5px dashed var(--edge); padding: 22px; text-align: center; color: var(--muted); }
+@media (max-width: 720px) { .qtwo { grid-template-columns: minmax(0, 1fr); } .qrows li { flex-wrap: wrap; } }
+#addCard .qsite label { font-size: inherit; }

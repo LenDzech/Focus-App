@@ -11,22 +11,25 @@ $('qType').addEventListener('change', toggleType);
 const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
 function readForm() { const base = { prompt: $('qPrompt').value, explanation: $('qExpl').value, source: $('qSource').value };
   return $('qType').value === 'mc' ? { type: 'mc', ...base, options: lines($('qOptions').value), answer: +$('qCorrect').value - 1 } : { type: 'short', ...base, answers: lines($('qAnswers').value) }; }
-function clearForm() { ['qPrompt', 'qOptions', 'qAnswers', 'qExpl', 'qSource'].forEach(i => $(i).value = ''); $('qCorrect').value = 1; editingId = null; $('formTitle').textContent = 'Add a question'; $('qSave').textContent = 'Add question'; $('qCancel').hidden = true; }
+function clearForm() { ['qPrompt', 'qOptions', 'qAnswers', 'qExpl', 'qSource'].forEach(i => $(i).value = ''); $('qCorrect').value = 1; editingId = null; $('formTitle').textContent = 'Add a question'; $('qSaveTxt').textContent = 'Add question'; $('qCancel').hidden = true; }
 $('qSave').addEventListener('click', async () => { const input = readForm();
   const r = editingId ? await api.action('updateQuestion', { id: editingId, input }) : await api.action('addQuestions', { inputs: [input], label: input.source || 'Manual entry', join: true });
   $('qErr').textContent = r.ok ? '' : r.error; if (r.ok) clearForm(); });
 $('qCancel').addEventListener('click', () => { clearForm(); $('qErr').textContent = ''; });
 $('importBtn').addEventListener('click', async () => { const r = await api.action('importQuestions', { json: $('importText').value, label: 'Imported file' });
   $('importErr').textContent = r.ok ? r.value.summary : r.error; if (r.ok) $('importText').value = ''; });
-async function loadList() { const r = await api.action('listQuestions'); const ul = $('qList'); ul.replaceChildren(); if (!r.value.length) ul.append(E('li', { className: 'muted', textContent: 'No questions yet.' }));
-  r.value.forEach(q => { const li = E('li'), left = E('span', { textContent: q.prompt }), right = E('span'); right.append(E('span', { className: 'chip', textContent: q.kind === 'mc' ? 'choice' : 'short' }), ' ');
-    if (q.usedBefore) right.append(E('span', { className: 'chip', textContent: 'locked' }));
-    else { right.append(E('button', { className: 'btn', textContent: 'Edit', onclick: () => edit(q.id) }), ' ', E('button', { className: 'btn', textContent: 'Remove', onclick: () => api.action('removeQuestion', q.id) })); }
-    li.append(left, right); ul.append(li); }); }
+async function loadList() { const r = await api.action('listQuestions'); const ul = $('qList'); ul.replaceChildren(); const n = r.value.length; $('qCount').textContent = `${n} question${n === 1 ? '' : 's'}`;
+  if (!n) ul.append(E('li', { className: 'qempty', textContent: 'No questions yet. Add one, or import a quiz.' }));
+  r.value.forEach(q => { const li = E('li'), left = E('span', { className: 'qp', textContent: q.prompt }); left.append(E('span', { className: 'qk', textContent: (q.kind === 'mc' ? 'Multiple choice' : 'Short answer') + (q.source ? ` · ${q.source}` : '') })); li.append(left);
+    if (q.usedBefore) { const c = E('span', { className: 'chip' }); c.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'; c.append('locked'); li.append(c); }
+    else { const ed = E('button', { className: 'btn', textContent: 'Edit', onclick: () => edit(q.id) }), rm = E('button', { className: 'btn', textContent: 'Remove', onclick: () => api.action('removeQuestion', q.id) }); ed.setAttribute('aria-label', `Edit: ${q.prompt}`); rm.setAttribute('aria-label', `Remove: ${q.prompt}`); li.append(ed, rm); }
+    ul.append(li); }); }
+// "About questions and fresh material": the i button opens and closes the text (closed each time the app opens)
+$('aboutBtn').addEventListener('click', () => { const open = $('aboutBtn').getAttribute('aria-expanded') !== 'true'; $('aboutBtn').setAttribute('aria-expanded', String(open)); $('aboutText').hidden = !open; });
 async function edit(id) { const r = await api.action('getQuestion', id); if (!r.ok) { $('qErr').textContent = r.error; return; } const q = r.value; clearForm(); editingId = id;
   $('qType').value = q.type; toggleType(); $('qPrompt').value = q.prompt; $('qExpl').value = q.explanation || ''; $('qSource').value = q.source || '';
   if (q.type === 'mc') { $('qOptions').value = q.options.join('\n'); $('qCorrect').value = q.answer + 1; } else $('qAnswers').value = q.answers.join('\n');
-  $('formTitle').textContent = 'Edit question'; $('qSave').textContent = 'Save changes'; $('qCancel').hidden = false; $('qPrompt').focus(); }
+  $('formTitle').textContent = 'Edit question'; $('qSaveTxt').textContent = 'Save changes'; $('qCancel').hidden = false; $('qPrompt').focus(); }
 
 // ---- quiz ----
 $('quizStart').addEventListener('click', async () => { const r = await api.action('quizStart', { site: $('quizSite').value }); setQuizErr(r.ok ? '' : r.error); });
@@ -83,7 +86,7 @@ $('resultCard').addEventListener('keydown', e => { if (!$('resultCard').classLis
 window.renderQuiz = function (s) {
   const q = s.quiz; lastState = s; const holding = Date.now() < holdUntil; // keep the right/wrong result on screen for a moment before the next question or the result
   // bank / study
-  $('bankStatus').textContent = `${q.bank.total} questions, ${q.bank.unused} never used, ${q.bank.usable} usable in the next quiz.`;
+  $('bankTotal').textContent = q.bank.total; $('bankUnused').textContent = q.bank.unused; $('bankUsable').textContent = q.bank.usable;
   const bc = $('bankChips'); bc.replaceChildren(); const b = q.batch, mat = b && b.current;
   if (!mat) chip(bc, 'No material yet', true);
   else { chip(bc, `Current material: ${mat.label}`); chip(bc, `${mat.cleared} of ${mat.total} cleared`); if (mat.missed) chip(bc, `${mat.missed} to answer again`, true);
