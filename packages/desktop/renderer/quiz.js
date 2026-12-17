@@ -43,7 +43,7 @@ const when = at => { const d = new Date(at), t = d.toLocaleTimeString([], { hour
 // Last quiz: the verdict as a chip and badge, right / score / unlock, and the result in a note coloured by how it went.
 function renderResult(r, s) { const pass = r.verdict === 'pass' || r.verdict === 'perfect' || r.verdict === 'grace', tone = pass ? 'ok' : r.verdict === 'retry' ? 'warn' : 'bad';
   const label = r.verdict === 'perfect' ? 'Perfect score' : r.verdict === 'grace' ? 'Stopped early' : pass ? 'Passed' : r.verdict === 'cooldown' ? 'Not passed · cooldown' : 'Not passed';
-  $('resultBadge').className = 'badge ' + (tone === 'ok' ? 'teal' : tone === 'warn' ? 'yellow' : 'coral'); const chipEl = $('resultChip'); chipEl.className = 'chip ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad'); chipEl.textContent = `${label} · ${when(r.at)}`;
+  $('resultBadge').className = 'badge ' + (tone === 'ok' ? 'teal' : tone === 'warn' ? 'yellow' : 'coral'); const chipEl = $('resultChip'); if (chipEl) chipEl.className = 'chip ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad'); if (chipEl) chipEl.textContent = `${label} · ${when(r.at)}`;
   $('resRight').textContent = `${r.correct} / ${r.total}`; $('resScore').textContent = `${pctOf(r)}%`;
   const min = ms => `${Math.round(ms / 60000)} min`; $('resUnlock').textContent = r.unlock === 'all' ? `All · ${min(s.settings.allUnlockMs)}` : r.unlock === 'site' ? min(s.settings.siteUnlockMs) : r.unlock === 'grace' ? 'Short' : 'None';
   $('resultNote').className = 'qnote ' + tone; $('resultMsg').textContent = r.message;
@@ -59,7 +59,7 @@ async function answer(response, btn) { const q = window.__q; if (!q || busy) ret
   const r = await api.action('quizAnswer', { response, index: q.index }), fb = $('qFb');
   if (!r.ok) { $('qWarn').textContent = r.error; busy = false; holdUntil = 0; $('qBody').querySelectorAll('button, input').forEach(el => { el.disabled = false; }); if (lastState) window.renderQuiz(lastState); return; }
   const v = r.value || {};
-  if (v.counted && v.correct !== null) { fb.className = 'qfb ' + (v.correct ? 'right' : 'wrong'); fb.textContent = v.correct ? (document.documentElement.dataset.surface === 'extension' ? 'Correct' : '✓ Correct') : '✗ Wrong'; /* the extension shows no check marks */ if (btn) btn.classList.add(v.correct ? 'right' : 'wrong'); }
+  if (v.counted && v.correct !== null) { fb.className = 'qfb ' + (v.correct ? 'right' : 'wrong'); fb.textContent = v.correct ? 'Correct' : '✗ Wrong'; if (v.correct) fb.insertAdjacentHTML('afterbegin', '<svg class="okmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'); /* the app's one check mark: a bold tick that draws itself in, only here and on checked phone tasks */ if (btn) btn.classList.add(v.correct ? 'right' : 'wrong'); }
   else { fb.className = 'qfb wrong'; fb.textContent = 'Time ran out on that question, so it counts as unanswered.'; }
   holdUntil = Date.now() + 1500; setTimeout(() => { holdUntil = 0; busy = false; if (lastState) window.renderQuiz(lastState); }, 1500); }
 document.addEventListener('keydown', e => { const q = window.__q; if (!q || q.kind !== 'mc' || $('activeCard').hidden || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;

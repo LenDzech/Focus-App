@@ -326,7 +326,7 @@ table.data thead th { color: var(--ink2); font-weight: 700; font-size: 12.5px; }
 :root[data-style="bold"] .top h1::after { content: ""; display: inline-block; width: 34px; height: 12px; margin-left: var(--s2); vertical-align: middle; background: radial-gradient(circle at 5px 6px, var(--g1) 3px, transparent 3.5px), radial-gradient(circle at 17px 3px, var(--g2) 2.5px, transparent 3px), radial-gradient(circle at 28px 8px, var(--g3) 3px, transparent 3.5px); }
 :root[data-style="bold"] .badge.orange, :root[data-style="bold"] .badge.yellow { background-image: linear-gradient(135deg, rgba(255, 255, 255, .28), transparent 60%); }
 /* Bold: a check mark on green status chips, except the two header chips ("Sites gated", "Extension connected"), which keep only their colour */
-:root[data-style="bold"] .chip.ok:not(#gateChip):not(#extChip):not(.nocheck)::before { content: "\2713"; font-weight: 800; }
+/* green chips carry no check mark: the colour already says it */
 :root[data-style="bold"] .card-head h2 { letter-spacing: -.015em; }
 :root[data-style="bold"] .tabs button[aria-selected="true"]::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-left: auto; opacity: .75; }
 :root[data-style="bold"] .tabs button[aria-selected="true"]:has(.count:not([hidden]))::after { display: none; }
@@ -437,7 +437,7 @@ html.wpage, html.wpage body { background: transparent; }
 .wdlabel { font-size: clamp(7px, 7.5cqh, 11px); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ok-fg); line-height: 1; white-space: nowrap; }
 .widget.onbreak .wdialwell .wtime { line-height: 1; }
 
-/* The browser extension shows no check marks on green chips (the desktop app keeps Bold's ✓ where it had it). */
+/* No check marks on green chips anywhere. */
 :root[data-surface="extension"] .chip.ok::before { content: none !important; }
 .swatches i.sw-sb { border-color: rgba(168, 51, 106, .35); }
 
@@ -746,3 +746,10 @@ details.card.rich > .setbody > * { margin-top: 0; margin-bottom: 0; }
 .popup #gsCard, .popup #phToday { width: 100%; box-sizing: border-box; }
 .qabout ol.steps { padding-left: 18px; margin: 6px 0 0; display: grid; gap: 8px; }
 #euInstalled, #euLatest, #euChecked, #updInstalled, #updLatest, #updChecked { font-size: 16px; overflow-wrap: anywhere; }
+a.chip.chiplink { text-decoration: none; cursor: pointer; } a.chip.chiplink:hover { filter: brightness(.96); text-decoration: underline; }
+
+/* The check mark (a bold tick that draws itself in): only on a right quiz answer and a checked task on the phone */
+.okmark { width: 20px; height: 20px; flex: none; vertical-align: -4px; margin-right: 8px; color: var(--ok-fg); }
+.chip .okmark { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+.okmark path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: okdraw .45s .1s ease-out forwards; } @keyframes okdraw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .okmark path { animation: none; stroke-dashoffset: 0; } }

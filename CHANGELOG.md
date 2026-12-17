@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-16
+
+### Changed
+- Less clutter: no date chip on Last quiz, no chips under Settings > Updates, no "25-min session" chip on the Focus timer, no goal chip on Recorded today (the streak chip stays), no sample JSON in the import box, and no numbers in the side menu.
+- Browser connection: one "N browsers connected" chip, browser names without version numbers, and "How to add the extension to Chrome, Brave or Edge".
+- No ✓ text marks anywhere. A right quiz answer and a checked task on the phone get a bold green tick that draws itself in instead.
+- Allowed playlists: "open" opens the playlist (desktop: in your default browser; extension: in a new tab).
+
 ## [0.2.1] - 2026-12-16
 
 ### Changed

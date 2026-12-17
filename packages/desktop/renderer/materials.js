@@ -61,7 +61,7 @@ const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
 function qView(d, q, i) {
   const li = M('li', { className: 'dq' }); if (editing && editing.id === d.id && editing.i === i) return editForm(d, q, i);
   li.append(M('div', {}, M('span', { className: 'chip', textContent: q.type === 'mc' ? 'choice' : 'short answer' }), ' ', M('strong', { textContent: q.prompt })));
-  if (q.type === 'mc') { const ol = M('ul', { className: 'opts' }); q.options.forEach((o, k) => ol.append(M('li', { className: k === q.answer ? 'good' : '', textContent: (k === q.answer ? '✓ ' : '') + o }))); li.append(ol); } else li.append(M('div', { className: 'good', textContent: `Accepted: ${q.answers.join(' / ')}` }));
+  if (q.type === 'mc') { const ol = M('ul', { className: 'opts' }); q.options.forEach((o, k) => ol.append(M('li', { className: k === q.answer ? 'good' : '', textContent: o }))); li.append(ol); } else li.append(M('div', { className: 'good', textContent: `Accepted: ${q.answers.join(' / ')}` }));
   if (q.explanation) li.append(M('div', { className: 'muted', textContent: q.explanation })); if (q.source) li.append(M('div', { className: 'muted', textContent: `Source: ${q.source}` }));
   const ed = M('button', { className: 'btn', textContent: 'Edit' }); ed.setAttribute('aria-label', `Edit question: ${q.prompt.slice(0, 40)}`); ed.onclick = () => { editing = { id: d.id, i }; editKey = ''; draw(); };
   const rm = M('button', { className: 'btn', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove question: ${q.prompt.slice(0, 40)}`); rm.onclick = async () => { await api.action('draftRemove', { id: d.id, index: i }); pull(true); };

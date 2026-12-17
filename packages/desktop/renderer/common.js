@@ -27,7 +27,7 @@ window.makeTabs = (el, tabs, onSelect) => {
   return select;
 };
 /** Shows a small number next to a sidebar tab (hidden when null). */
-window.setTabCount = (id, n) => { const c = document.querySelector(`#tab-${id} .count`); if (!c) return; c.hidden = n === null || n === undefined; c.textContent = n ?? ''; c.setAttribute('aria-label', n == null ? '' : `(${n})`); };
+window.setTabCount = (id) => { const c = document.querySelector(`#tab-${id} .count`); if (c) c.hidden = true; }; // the side menu shows no counts
 /** Every Focus window follows Settings > Appearance from the app's state. */
 window.followAppearance = s => { if (s && s.settings && window.applyAppearance) applyAppearance({ style: s.settings.style, palette: s.settings.palette, theme: s.settings.theme, breakRing: s.settings.breakRing, finish: s.settings.finish }); };
 

@@ -18,7 +18,7 @@ function render(s) {
   const t = s.timer, total = s.focusActive ? t.originalMs : s.settings.focusMs, frac = s.focusActive ? s.remainingMs / total : 1;
   const rv = ringView(s); $('time').firstChild.nodeValue = fmt(rv.ms); $('status').textContent = statusText(s); $('status').className = rv.onBreak ? (s.breakPaused ? 'paused' : 'brk') : !s.focusActive ? '' : t.status === 'paused' ? 'paused' : 'on';
   $('time').closest('.ringbox').classList.toggle('onbreak', rv.onBreak); $('time').setAttribute('aria-label', rv.onBreak ? 'Break time remaining' : 'Time remaining');
-  $('targetChip').textContent = `${Math.round((s.focusActive ? t.originalMs : s.settings.focusMs) / 60000)}-min session`;
+
   showAppearance(s.settings);
   if (s.cheerTarget === 'main') showMoment(s.cheers); // session start/finish and breaks: shown here only when this is the most relevant open window
   // header status and Today tiles

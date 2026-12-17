@@ -26,7 +26,7 @@
     const key = [done, mins, streak, s.goalMs].join('|'); if (same(box, key)) return;
     const stat = (v, label) => { const d = el('div'); d.append(el('strong', '', v), el('span', '', label)); return d; };
     box.replaceChildren(stat(String(done), 'Sessions'), stat(`${mins}m`, 'Focus time'), stat(streak ? plural(streak, 'day') : '–', 'Streak'));
-    const ch = $('phTodayChips'); if (ch) { const goal = Math.round((s.goalMs || 3600000) / 60000); ch.replaceChildren(mins >= goal ? chip('Goal reached', 'ok') : chip(`${mins} of ${goal} min today`), chip(streak ? `${plural(streak, 'day')} streak` : 'No streak yet', streak ? 'ok' : '')); }
+    const ch = $('phTodayChips'); if (ch) { const goal = Math.round((s.goalMs || 3600000) / 60000); ch.replaceChildren(chip(streak ? `Streak ${plural(streak, 'day')}` : 'No streak yet', streak ? 'ok' : '')); }
   }
 
   /** Get started: the extension's Sites tab, or the phone's Today above the timer. */

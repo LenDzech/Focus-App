@@ -13,7 +13,7 @@ const skills = () => pr.skills.filter(s => !s.archived), skill = id => pr.skills
 
 // ---- one task: notes, steps, checks with "Check now", or code with "Run tests" ----
 function status(t) {
-  if (t.doneAt) return P('span', { className: 'chip ok', textContent: `Checked ✓ ${new Date(t.doneAt).toLocaleDateString()}` });
+  if (t.doneAt) return P('span', { className: 'chip ok', textContent: `Checked ${new Date(t.doneAt).toLocaleDateString()}` });
   if (!t.checkable) return P('span', { className: 'chip', textContent: 'Not checked: add checks to count it' });
   if (t.lastRun) return P('span', { className: 'chip warn', textContent: `Last ${t.lastRun.how === 'tests' ? 'test run' : 'check'}: ${t.lastRun.passed} of ${t.lastRun.total} passed` });
   return P('span', { className: 'chip info', textContent: t.code ? 'Has tests' : 'Has checks' });

@@ -14,7 +14,7 @@
   window.renderRich = s => {
     // Today: streak and the daily goal, the next scheduled session
     const mins = Math.round(s.sessionsToday.reduce((a, r) => a + r.actualMs, 0) / 60000), goal = Math.round((s.goalMs || 3600000) / 60000);
-    chips('tChips', [[mins >= goal ? `Goal reached: ${goal} min` : `${mins} of ${goal} min today`, mins >= goal ? 'ok' : ''], s.streakDays > 0 ? [`Streak ${plural(s.streakDays, 'day')}`, 'ok'] : null]);
+    chips('tChips', [s.streakDays > 0 ? [`Streak ${plural(s.streakDays, 'day')}`, 'ok'] : ['No streak yet']]);
     const nx = s.nextSchedule; $('tNext').hidden = !nx;
     if (nx) $('tNextText').textContent = `Next scheduled session: ${nx.dayOffset === 0 ? 'today' : nx.dayOffset === 1 ? 'tomorrow' : nx.dayOffset === 7 ? 'next ' + WD[new Date().getDay()] : WD[(new Date().getDay() + nx.dayOffset) % 7]}, ${t12(nx.start)}, ${Math.round(nx.durationMs / 60000)} minutes.`;
     // Focus tab
@@ -25,7 +25,7 @@
     const open = (s.quiz ? s.quiz.unlocks : []).filter(u => u.site !== '*' && s.sites.some(r => r.domain === u.site)).length, all = s.quiz && s.quiz.unlocks.some(u => u.site === '*');
     chips('bsChips', [[plural(s.sites.length, 'blocked site')], all ? ['All sites open now', 'ok'] : open ? [`${open} open now`, 'ok'] : null]);
     const conn = (s.extensions || []).length; $('extNone').hidden = conn > 0; $('extList').hidden = conn === 0; if ($('intercepts')) $('intercepts').hidden = true;
-    chips('bcChips', [[conn ? plural(conn, 'browser') + ' connected' : 'Not connected', conn ? 'ok' : 'warn'], [plural(s.interceptionsToday || 0, 'blocked visit') + ' today'], ['Works in Chrome, Brave and Edge']]);
+    chips('bcChips', [[conn ? plural(conn, 'browser') + ' connected' : 'Not connected', conn ? 'ok' : 'warn']]);
     // Materials tab
     const fr = s.quiz && s.quiz.freshness;
     if (fr) chips('amChips', [fr.status === 'none' ? ['No material yet', 'warn'] : fr.status === 'stale' ? ['New material needed', 'bad'] : fr.status === 'expiring' ? [`New material due in ${dur(fr.remainingMs)}`, 'warn'] : [`Next material due in ${dur(fr.remainingMs)}`, 'ok']]);

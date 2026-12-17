@@ -41,7 +41,8 @@ function renderYt(s) {
   if (!list.length) ul.append(E('li', { className: 'muted', textContent: 'No playlists yet.' }));
   list.forEach(p => { const name = p.name || `Playlist ${p.id}`, when = new Date(p.activeAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), box = E('span', { className: 'rowbtns' });
     if (p.count !== null) box.append(E('span', { className: 'chip', textContent: `${p.count} video${p.count === 1 ? '' : 's'}` }));
-    if (p.pending) box.append(E('span', { className: 'chip warn', textContent: `Takes effect at ${when}` })); else box.append(E('span', { className: 'chip ok', textContent: 'open' }));
+    if (p.pending) box.append(E('span', { className: 'chip warn', textContent: `Takes effect at ${when}` })); else if (document.documentElement.classList.contains('android')) box.append(E('span', { className: 'chip ok', textContent: 'open' })); else { const a = E('a', { className: 'chip ok chiplink', textContent: 'open', href: `https://www.youtube.com/playlist?list=${encodeURIComponent(p.id)}`, target: '_blank', rel: 'noopener' }); a.setAttribute('aria-label', `Open ${p.name || 'playlist'} on YouTube`);
+      if (window.focusApi) a.addEventListener('click', e => { e.preventDefault(); window.focusApi.action('openPlaylist', p.id); }); box.append(a); } // desktop: your default browser; extension: a new tab
     const rm = E('button', { className: 'btn sm' + (p.pending ? '' : ' danger'), textContent: p.pending ? 'Cancel' : 'Remove' }); rm.setAttribute('aria-label', `${p.pending ? 'Cancel' : 'Remove'} ${name}`);
     rm.onclick = async () => { const r = await api.action('ytRemove', p.id); $('ytErr').textContent = r.ok ? '' : r.error; $('ytNote').textContent = ''; };
     box.append(rm); const a = E('span', { className: 'strong', textContent: name }); if (!p.name) a.title = 'The name and video count appear after you open the playlist once in your browser.';
@@ -72,7 +73,7 @@ window.renderSites = function (s) {
   ul.querySelectorAll('[data-until]').forEach(c => { const t = `unlocked · ${leftOf(+c.dataset.until - s.now)} left`; if (c.textContent !== t) c.textContent = t; });
   renderYt(s);
   const ex = $('extList'); if (!ex) return; ex.replaceChildren(); const li = document.createElement('li');
-  li.textContent = s.extensions.length ? `Connected: ${s.extensions.join(', ')}` : 'No browser extension connected.'; const chip = document.createElement('span'); chip.className = 'chip' + (s.extensions.length ? '' : ' warn'); chip.textContent = s.extensions.length ? 'connected' : 'not connected'; li.append(chip); ex.append(li);
+  li.textContent = s.extensions.length ? [...new Set(s.extensions.map(n => String(n).replace(/\s+\d[\d.]*$/, '')))].join(' · ') : 'No browser extension connected.'; ex.append(li); // names only, no version numbers
   if ($('intercepts')) $('intercepts').textContent = `Blocked-site visits recorded today: ${s.interceptionsToday}`;
 };
 
