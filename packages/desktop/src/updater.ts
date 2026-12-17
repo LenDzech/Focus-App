@@ -1,6 +1,6 @@
 // Updates from the project's public GitHub Releases. A check asks GitHub for the latest release's version number and file list;
 // nothing about the person or their data is sent. A newer version for this kind of install is downloaded in the background, its
-// SHA-256 checked against the release's SHA256SUMS.txt, and installed only when the person chooses "Restart and update".
+// SHA-256 checked against its checksum file in the release, and installed only when the person chooses "Restart and update".
 // No check runs during a Focus session. Installs as a .deb can't replace themselves (that needs the system's package manager),
 // so those get a download link instead.
 import * as fs from 'node:fs'; import * as path from 'node:path'; import * as crypto from 'node:crypto';
@@ -60,8 +60,9 @@ export class Updater {
     finally { this.busy = false; this.o.changed(); }
   }
   private async download(r: Release, asset: Asset, v: string) {
-    const sumsAsset = r.assets.find(a => a.name === 'SHA256SUMS.txt'); if (!sumsAsset) throw new Error('The release has no checksum file, so it was not downloaded.');
-    const sums = parseSums(await (await this.o.fetch(sumsAsset.browser_download_url)).text()), want = sums.get(asset.name); if (!want) throw new Error('The release checksum file does not list this download.');
+    // Each download has its own "<name>.sha256" next to it (or one SHA256SUMS.txt for all); without a checksum nothing is installed.
+    const own = r.assets.find(a => a.name === asset.name + '.sha256'), all = r.assets.find(a => a.name === 'SHA256SUMS.txt'), sumsAsset = own ?? all; if (!sumsAsset) throw new Error('The release has no checksum for this download, so it was not downloaded.');
+    const text = await (await this.o.fetch(sumsAsset.browser_download_url)).text(), want = own ? (text.match(/[a-f0-9]{64}/i)?.[0] ?? '').toLowerCase() : parseSums(text).get(asset.name); if (!want) throw new Error('The release checksum file does not list this download.');
     const dir = path.join(this.o.dir, 'updates'); fs.mkdirSync(dir, { recursive: true }); for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f), { force: true });
     const dest = path.join(dir, asset.name), part = dest + '.part'; this.status = 'downloading'; this.progress = 0; this.o.changed();
     const res = await this.o.fetch(asset.browser_download_url); if (!res.ok || !res.body) throw new Error(`The download failed (${res.status}).`);

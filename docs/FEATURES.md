@@ -188,7 +188,7 @@ The Android app (packages/android) is the browser extension's screens and logic 
 
 ## Updates
 
-- **Desktop app (Windows installer and AppImage):** checks the project's public GitHub Releases every 6 hours (Settings > Updates > "Check for updates automatically", on by default), downloads a newer version in the background, verifies it against the release's `SHA256SUMS.txt`, and installs it when you press **Restart and update**. Settings shows Installed, Ready and Last checked, an "Update ready" chip, and the release notes under **What's new**. No check runs during a Focus session.
+- **Desktop app (Windows installer and AppImage):** checks the project's public GitHub Releases every 6 hours (Settings > Updates > "Check for updates automatically", on by default), downloads a newer version in the background, verifies it against its SHA-256 checksum file in the release, and installs it when you press **Restart and update**. Settings shows Installed, Ready and Last checked, an "Update ready" chip, and the release notes under **What's new**. No check runs during a Focus session.
 - **Desktop app (.deb):** a .deb install can't replace itself, so Settings > Updates offers the new .deb to download and open.
 - **Phone:** checks the same releases and offers **Download update** for the new APK; Android asks you to confirm the install. Your data stays on the phone.
 - **Extension:** extensions installed outside the Chrome Web Store can't update themselves, so Settings > Updates offers **Download extension** with the steps (unzip over the folder, then Reload).

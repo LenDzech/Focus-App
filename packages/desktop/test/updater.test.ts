@@ -21,6 +21,11 @@ describe('updates', () => {
     const u = new Updater({ dir: tmp(), installed: '0.1.0', kind: 'appimage', fetch: feed(rel('0.2.0', files), files) as any, focusActive: () => false, changed: () => {} });
     const v = await u.check(); expect(v.status).toBe('ready'); expect(v.latest).toBe('0.2.0'); expect(v.notes).toContain('New thing'); expect(fs.readFileSync(u.ready()!, 'utf8')).toBe('new build');
   });
+  it('uses the checksum file next to a download (release names have no spaces)', async () => {
+    const files: Record<string, string> = { 'Focus-Setup-0.3.0.exe': 'setup', 'Focus-Setup-0.3.0.exe.sha256': `${sha('setup')}  Focus-Setup-0.3.0.exe\n` };
+    const u = new Updater({ dir: tmp(), installed: '0.2.0', kind: 'windows', fetch: feed(rel('0.3.0', files), files) as any, focusActive: () => false, changed: () => {} });
+    expect((await u.check()).status).toBe('ready'); expect(fs.readFileSync(u.ready()!, 'utf8')).toBe('setup');
+  });
   it('discards a download that does not match its checksum', async () => {
     const files: Record<string, string> = { 'Focus Setup 0.2.0.exe': 'tampered', 'SHA256SUMS.txt': `${sha('original')}  Focus Setup 0.2.0.exe\n` };
     const u = new Updater({ dir: tmp(), installed: '0.1.0', kind: 'windows', fetch: feed(rel('0.2.0', files), files) as any, focusActive: () => false, changed: () => {} });

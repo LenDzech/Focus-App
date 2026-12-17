@@ -12,7 +12,7 @@ on:
     paths-ignore: ['packages/android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # the first build of a new version publishes its files to that version's GitHub Release
 jobs:
   build:
     strategy:
@@ -30,6 +30,26 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run package
+      - name: Publish this system's files to the release of this version (the first build of a new version on main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          ver=$(node -p "require('./packages/desktop/package.json').version"); tag="v$ver"
+          mkdir -p pub
+          for f in packages/desktop/release/dist/*.exe packages/desktop/release/dist/*.deb packages/desktop/release/dist/*.AppImage packages/extension/release/focus-extension-*.zip; do [ -f "$f" ] || continue; b=$(basename "$f"); cp "$f" "pub/${b// /-}"; done
+          ls pub
+          have=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          todo=(); for f in pub/*; do n=$(basename "$f"); echo "$have" | grep -qxF "$n" || todo+=("$f"); done
+          if [ ${#todo[@]} -eq 0 ]; then echo "$tag already has these files; bump the version to release again."; exit 0; fi
+          for f in "${todo[@]}"; do (cd pub && sha256sum "$(basename "$f")" > "$(basename "$f").sha256"); done
+          awk -v v="$ver" '/^## /{ if (p) exit; if (index($0, "[" v "]")) { p=1; next } } p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md for what changed." > notes.md
+          for i in 1 2 3; do gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Focus $tag" --notes-file notes.md && break; sleep 15; done
+          up=(); for f in "${todo[@]}"; do up+=("$f" "$f.sha256"); done
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" "${up[@]}" --clobber
       - uses: actions/upload-artifact@v4
         continue-on-error: true # artifact storage can fill up; the builds are also delivered directly
         with:
@@ -41,32 +61,3 @@ jobs:
             packages/desktop/release/dist/*.AppImage
             packages/extension/release/*.zip
           if-no-files-found: error
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-      - uses: actions/checkout@v4
-        with:
-          path: src
-      - name: Publish the release with checksums and the notes from CHANGELOG.md (once per version)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          ver=$(node -p "require('./src/packages/desktop/package.json').version"); tag="v$ver"
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -q 'SHA256SUMS.txt'; then echo "$tag is already published; bump the version to release again."; exit 0; fi
-          mkdir -p pub && find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'focus-extension-*.zip' \) -exec cp {} pub/ \;
-          awk -v v="$ver" '/^## /{ if (p) exit; if (index($0, "[" v "]")) { p=1; next } } p' src/CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See CHANGELOG.md for what changed." > notes.md
-          (cd pub && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Focus $tag" --notes-file notes.md || true
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --title "Focus $tag" --notes-file notes.md
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" pub/* --clobber
