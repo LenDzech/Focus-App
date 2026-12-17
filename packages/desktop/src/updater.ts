@@ -50,7 +50,7 @@ export class Updater {
     if (this.busy) return this.view(); if (this.o.focusActive()) { this.error = 'Updates are not checked during a Focus session.'; this.o.changed(); return this.view(); }
     this.busy = true; this.status = 'checking'; this.error = ''; this.o.changed();
     try {
-      const res = await this.o.fetch(this.o.api ?? RELEASES_API); if (!res.ok) throw new Error(res.status === 404 ? 'No published release yet.' : `GitHub answered ${res.status}.`);
+      const res = await this.o.fetch(this.o.api ?? RELEASES_API); if (!res.ok) throw new Error(res.status === 404 ? 'No public release found yet.' : `GitHub answered ${res.status}.`);
       const r = await res.json() as Release; this.saved.lastChecked = this.now(); this.save(); const v = r.tag_name.replace(/^v/, '');
       if (compareVersions(v, this.o.installed) <= 0) { this.status = 'current'; this.latest = v; this.notes = ''; return this.view(); }
       this.latest = v; this.notes = notesOf(r); const asset = pickAsset(r, this.o.kind); this.downloadUrl = asset?.browser_download_url ?? r.html_url ?? RELEASES_PAGE;

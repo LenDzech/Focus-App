@@ -6,7 +6,6 @@ name: android
 on:
   push:
     branches: [main]
-    tags: ['v*'] # a version tag also attaches the APK to that GitHub Release, where the phone app checks for updates
     paths:
       - 'packages/android/**'
       - 'packages/extension/**'
@@ -35,10 +34,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
-      - name: Work out the version (a tag build is the release version; others are marked as builds of it)
+      - name: The version (from packages/android/package.json; the phone compares it with the latest release)
         run: |
-          base=$(node -p "require('./packages/android/package.json').version")
-          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$base-build.${{ github.run_number }}"; fi
+          v=$(node -p "require('./packages/android/package.json').version")
           echo "FOCUS_VERSION_NAME=$v" >> "$GITHUB_ENV"; echo "Version: $v"
       - name: Test the phone layer and the shared logic
         run: |
@@ -90,15 +88,16 @@ jobs:
           name: focus-android
           path: ${{ runner.temp }}/Focus-*.apk
           if-no-files-found: error
-      - name: Attach the APK to the GitHub Release (version tags only)
-        if: github.ref_type == 'tag'
+      - name: Attach the APK to the release of this version (once; the first build of a new version)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd "$RUNNER_TEMP"
-          for i in 1 2 3 4 5 6; do gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Focus $GITHUB_REF_NAME" --notes "See CHANGELOG.md for what changed." && break; sleep 20; done
+          cd "$RUNNER_TEMP"; tag="v$FOCUS_VERSION_NAME"
+          for i in $(seq 1 30); do gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 30; done # build.yml creates it
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "No release $tag yet; the APK is on the apk branch."; exit 0; fi
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q '\.apk$'; then echo "$tag already has its APK."; exit 0; fi
           sha256sum Focus-*.apk > "Focus-$FOCUS_VERSION_NAME.apk.sha256"
-          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" Focus-*.apk "Focus-$FOCUS_VERSION_NAME.apk.sha256" --clobber
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" Focus-*.apk "Focus-$FOCUS_VERSION_NAME.apk.sha256" --clobber
       - name: Publish the APK to the apk branch
         run: |
           cd "$RUNNER_TEMP" && rm -rf apkpub && mkdir apkpub && cd apkpub

@@ -52,7 +52,7 @@ Your data stays on your devices. There is no account and no cloud sync. The desk
 
 ## Install
 
-Installers are built on GitHub for every change: the desktop files under each run of the [build workflow](https://github.com/LenDzech/Focus-App/actions/workflows/build.yml) (and on the [Releases](https://github.com/LenDzech/Focus-App/releases) page when a version tag such as `v0.1.0` is pushed), and the Android app on the [`apk` branch](https://github.com/LenDzech/Focus-App/tree/apk) and under each run of the [Android workflow](https://github.com/LenDzech/Focus-App/actions/workflows/android.yml).
+Installers are built on GitHub for every change: the desktop files under each run of the [build workflow](https://github.com/LenDzech/Focus-App/actions/workflows/build.yml) (and on the [Releases](https://github.com/LenDzech/Focus-App/releases) page, with the APK, the first time a new version number is built; that is where the apps look for updates), and the Android app on the [`apk` branch](https://github.com/LenDzech/Focus-App/tree/apk) and under each run of the [Android workflow](https://github.com/LenDzech/Focus-App/actions/workflows/android.yml).
 
 | Platform | File | Notes |
 |---|---|---|

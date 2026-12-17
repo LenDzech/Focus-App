@@ -52,7 +52,7 @@
     for (let i = 0; i < 3; i++) { const d = (x.n[i] || 0) - (y.n[i] || 0); if (d) return Math.sign(d); } return x.pre === y.pre ? 0 : !x.pre ? 1 : !y.pre ? -1 : x.pre < y.pre ? -1 : 1; };
   let checking = false, upMsg = '';
   async function check(force) { const u = load(); if (checking || (!force && (!u.on || (u.at && Date.now() - u.at < EVERY)))) return; if (!force && window.__focusActive) return; checking = true; upMsg = 'Checking…'; paintUpdates();
-    try { const r = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(r.status === 404 ? 'No published release yet.' : `GitHub answered ${r.status}.`); const j = await r.json();
+    try { const r = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(r.status === 404 ? 'No public release found yet.' : `GitHub answered ${r.status}.`); const j = await r.json();
       const want = phone ? /\.apk$/i : /^focus-extension-.*\.zip$/i, a = (j.assets || []).find(x => want.test(x.name));
       store({ ...load(), at: Date.now(), latest: String(j.tag_name || '').replace(/^v/, ''), url: a ? a.browser_download_url : j.html_url, notes: String(j.body || '').replace(/\r/g, '').replace(/^#+\s*/gm, '').trim().slice(0, 3000) }); upMsg = '';
     } catch (e) { upMsg = e && e.message ? e.message : 'The check failed.'; } finally { checking = false; paintUpdates(); } }
