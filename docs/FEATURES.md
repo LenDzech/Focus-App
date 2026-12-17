@@ -194,7 +194,6 @@ The Android app (packages/android) is the browser extension's screens and logic 
 - **Extension:** extensions installed outside the Chrome Web Store can't update themselves, so Settings > Updates offers **Download extension** with the steps (unzip over the folder, then Reload).
 - Only the version number and file list are fetched. You can still download every build directly.
 
-## Get started and Practise the ones I missed
+## Practise the ones I missed
 
-- **Get started** shows three steps worked out from your own setup (block a site or app, add questions or material, try a quiz) on the desktop app's Today, the extension's Sites tab and the phone's Today. **Hide this** puts it away; Settings has a switch to bring it back.
 - **Practise the ones I missed:** after a quiz that didn't pass, practise just the questions you got wrong, with the right answer and explanation straight away. A missed one comes back later in the round. Practice has no time limit, unlocks nothing and does not change your cooldown.

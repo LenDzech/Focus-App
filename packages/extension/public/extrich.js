@@ -1,6 +1,6 @@
-// The extension's app page and popup, and the phone's Today and Settings (built from them): Get started, today's numbers as boxes,
+// The extension's app page and popup, and the phone's Today and Settings (built from them): today's numbers as boxes,
 // the Blocked sites chips, and the Updates notice. Read-only over the state each page already polls; nothing here changes data
-// except "Hide this" (kept on this device) and the update switch.
+// except the update switch.
 (() => {
   const $ = id => document.getElementById(id), phone = document.documentElement.classList.contains('android');
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -10,10 +10,6 @@
   const INFO = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
   const CAL = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
   const UPD = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>';
-
-  const gsState = s => { const names = s.sites.slice(0, 2).map(r => r.domain), q = s.quiz || {}, lr = q.lastResult;
-    return { sites: s.sites.length + (s.phoneApps ? s.phoneApps.length : 0), sitesLabel: names.length ? names.join(' and ') + (s.sites.length > 2 ? ` and ${s.sites.length - 2} more` : '') : '', usable: q.bank ? q.bank.usable : 0, quizzed: !!lr,
-      lastVerdict: lr ? (['pass', 'perfect', 'grace'].includes(lr.verdict) ? 'passed' : 'not passed') : '', unlockMin: Math.round(s.settings.siteUnlockMs / 60000) }; };
 
   /** Today's numbers (popup on a computer; Today on the phone, as the "Recorded today" card). */
   function today(s) {
@@ -27,15 +23,6 @@
     const stat = (v, label) => { const d = el('div'); d.append(el('strong', '', v), el('span', '', label)); return d; };
     box.replaceChildren(stat(String(done), 'Sessions'), stat(`${mins}m`, 'Focus time'), stat(streak ? plural(streak, 'day') : '–', 'Streak'));
     const ch = $('phTodayChips'); if (ch) { const goal = Math.round((s.goalMs || 3600000) / 60000); ch.replaceChildren(chip(streak ? `Streak ${plural(streak, 'day')}` : 'No streak yet', streak ? 'ok' : '')); }
-  }
-
-  /** Get started: the extension's Sites tab, or the phone's Today above the timer. */
-  function getStarted(s, surface) {
-    let host = $('gsCard'); if (!window.renderGetStarted) return;
-    if (!host) { if (surface !== 'phone') return; const ring = document.querySelector('.ringbox'); const anchor = ring && (ring.closest('.card') || ring); if (!anchor) return; host = el('section', 'card rich gs'); host.id = 'gsCard'; host.hidden = true; anchor.before(host); }
-    const go = surface === 'phone' ? { sites: () => { location.href = 'app.html#sites'; }, material: () => { location.href = 'app.html#study'; }, quiz: () => { location.href = 'app.html#quiz'; } }
-      : { sites: () => { window.selectTab('sites'); const i = $('siteIn'); i && i.focus(); }, material: () => window.selectTab('study'), quiz: () => window.selectTab('quiz') };
-    window.renderGetStarted(host, gsState(s), { surface, go });
   }
 
   /** Blocked sites chips on the Sites tab. */
@@ -77,12 +64,8 @@
     $('euNotesBtn').addEventListener('click', e => { const open = e.currentTarget.getAttribute('aria-expanded') !== 'true'; e.currentTarget.setAttribute('aria-expanded', String(open)); $('euNotes').hidden = !open; });
     paintUpdates(); check(false);
   }
-  /** The Settings switch to show Get started again. */
-  function gsSwitch(surface) { const list = $('setList'); if (!list || $('gsShow') || !window.bindGetStartedSwitch) return; const c = el('div', 'card'); c.id = 'gsSwitchCard';
-    const l = el('label', 'row', surface === 'phone' ? 'Show Get started on Today' : 'Show Get started on Sites'), i = el('input'); i.type = 'checkbox'; i.id = 'gsShow'; i.setAttribute('role', 'switch'); l.append(i); c.append(l); list.before(c); window.bindGetStartedSwitch(i); }
-
   /** where: 'app' (app page: Sites and Settings) or 'popup' (popup / phone Today). */
   window.renderExtRich = (s, where) => { if (!s) return; window.__focusActive = !!s.focusActive;
-    if (where === 'popup') { today(s); if (phone) getStarted(s, 'phone'); return; }
-    sites(s); updates(); gsSwitch(phone ? 'phone' : 'extension'); if (!phone) getStarted(s, 'extension'); };
+    if (where === 'popup') { today(s); return; }
+    sites(s); updates(); };
 })();

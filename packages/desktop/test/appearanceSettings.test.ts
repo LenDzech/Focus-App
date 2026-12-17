@@ -20,7 +20,7 @@ const key = (n: string) => n.replace(/^[^A-Za-z0-9]+/, '').toLowerCase();
 describe('Settings organization', () => {
   it('desktop: General comes first and stays a plain, always-open card, exactly as before', () => {
     const s = settingsOf(mainHtml);
-    expect(s.before).toMatch(/^<section id="view-settings" role="tabpanel" class="setview" hidden>\s*<div class="card"><div class="card-head">[\s\S]*<h2>General<\/h2><\/div>\s*<label class="row">Start with the system<input id="login" type="checkbox" \/><\/label><label class="row">Show Get started on Today<input id="gsShow" type="checkbox" \/><\/label><p class="err" id="genErr" role="alert"><\/p><\/div>\s*$/);
+    expect(s.before).toMatch(/^<section id="view-settings" role="tabpanel" class="setview" hidden>\s*<div class="card"><div class="card-head">[\s\S]*<h2>General<\/h2><\/div>\s*<label class="row">Start with the system<input id="login" type="checkbox" \/><\/label><p class="err" id="genErr" role="alert"><\/p><\/div>\s*$/);
     expect(s.folds.map(f => f.name)).not.toContain('General');
   });
   it('desktop: the other sections are in alphabetical order of their names, and all start closed', () => {

@@ -711,20 +711,7 @@ details.card.rich > .setbody > * { margin-top: 0; margin-bottom: 0; }
 .card.rich .stat, .card.rich .statrow > div, #todayStats > div { padding: 12px 14px; border-radius: var(--r-inner); background: var(--field); border: 1px solid var(--edge); border-left: 1px solid var(--edge); }
 .card.rich .stat:first-child, .card.rich .statrow > div:first-child, #todayStats > div:first-child { padding-left: 14px; border-left: 1px solid var(--edge); }
 :root:not(.wpage)[data-finish^="glass"] .card.rich .stat, :root:not(.wpage)[data-finish^="glass"] .card.rich .statrow > div, :root:not(.wpage)[data-finish^="glass"] #todayStats > div { background: var(--gl-field); }
-/* Get started */
-.gs { grid-column: 1 / -1; }
-.gsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.gstep { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-inner); background: var(--field); border: 1px solid var(--edge); min-width: 0; }
-:root:not(.wpage)[data-finish^="glass"] .gstep { background: var(--gl-field); }
-.gstep .t { display: flex; flex-direction: column; gap: 4px; flex: 1; } .gstep .t > b { font-weight: 600; color: var(--ink); } .gstep .t > span { font-size: 13.5px; color: var(--ink2); }
-.gstep > .btn { align-self: flex-start; }
-.gstep.done { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok-fg) 20%, transparent); }
-.gstep.done .t > span { color: var(--ok-fg); }
-.gnum { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--edge); color: var(--ink); flex: none; }
-.gstep.done .gnum { background: var(--ok-fg); color: var(--surface); border-color: transparent; }
-.gs .form { margin: 0; align-items: center; }
-@container (max-width: 720px) { .gsteps { grid-template-columns: minmax(0, 1fr); } .gstep { flex-direction: row; align-items: center; flex-wrap: wrap; } .gstep .t { min-width: 160px; } .gstep > .btn { align-self: center; } }
-@media (max-width: 560px) { .gsteps { grid-template-columns: minmax(0, 1fr); } .gstep { flex-direction: row; align-items: center; flex-wrap: wrap; } .gstep .t { min-width: 150px; } }
+
 /* Practise the ones I missed */
 #pracCard button.opt.right { border-color: var(--ok-fg); background: var(--ok-bg); color: var(--ok-fg); box-shadow: 0 0 0 1px var(--ok-fg); }
 #pracCard .qf legend { font-weight: 600; margin-bottom: 4px; color: var(--ink); }
@@ -741,9 +728,9 @@ details.card.rich > .setbody > * { margin-top: 0; margin-bottom: 0; }
 #todayStats > div { display: flex; flex-direction: column; gap: 2px; text-align: left; } #todayStats strong { font-size: 18px; font-weight: 600; color: var(--ink); } #todayStats span { font-size: 12px; color: var(--muted); }
 #extUpdates .qnote > div { display: grid; gap: 10px; min-width: 0; } #extUpdates .qnote p { margin: 0; } #extUpdates summary .chip, #updatesCard summary .chip { margin-left: 8px; }
 #extUpdates .updnotes { white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.5; margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: var(--r-inner); background: var(--field); color: var(--ink); }
-/* Get started and Recorded today inside the popup / phone Today (whose text is centred) */
+/* Recorded today inside the popup / phone Today (whose text is centred) */
 .popup .card.rich, .popup .card.rich p { text-align: left; } .popup .card.rich .card-head { justify-content: flex-start; } .popup .card.rich .chip.end { margin-left: auto; }
-.popup #gsCard, .popup #phToday { width: 100%; box-sizing: border-box; }
+.popup #phToday { width: 100%; box-sizing: border-box; }
 .qabout ol.steps { padding-left: 18px; margin: 6px 0 0; display: grid; gap: 8px; }
 #euInstalled, #euLatest, #euChecked, #updInstalled, #updLatest, #updChecked { font-size: 16px; overflow-wrap: anywhere; }
 a.chip.chiplink { text-decoration: none; cursor: pointer; } a.chip.chiplink:hover { filter: brightness(.96); text-decoration: underline; }

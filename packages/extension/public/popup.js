@@ -24,7 +24,7 @@ function render(s) {
   else if (s.breakRemainingMs) { $('breakText').textContent = `${s.breakAuto ? 'Automatic break' : 'Break'}: ${fmt(s.breakRemainingMs)} left. Blocking is paused.`; if (fresh) { if (s.breakAuto) bb.append(mk('Pause break', () => send('pause'))); bb.append(mk('End break', () => send('endBreak'))); } }
   else if (o) { $('breakText').textContent = o.kind === 'short' ? 'Nice work. Take a 5-minute break?' : 'Two sessions in a row. Take a longer break?'; if (fresh) {
     if (o.kind === 'short') bb.append(mk('Start break', () => send('acceptBreak'), true)); else o.options.forEach((ms, i) => bb.append(mk(`${ms / 60000}-min break`, () => send('acceptBreak', ms), i === 0))); bb.append(mk('Skip', () => send('declineBreak'))); } }
-  window.renderExtRich && window.renderExtRich(s, 'popup'); // today's numbers (and Get started on the phone)
+  window.renderExtRich && window.renderExtRich(s, 'popup'); // today's numbers
   if (!s.connection.connected) showMoment(s.cheers); // when the desktop app is connected it shows these moments instead, so they never appear twice
   say(`${statusText(s)}${s.focusActive ? ', ' + Math.ceil(s.remainingMs / 60000) + ' minutes remaining' : ''}`);
 }

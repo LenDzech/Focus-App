@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Ubuntu%20%7C%20Android-lightgrey.svg" alt="Windows, Ubuntu and Android">
 </p>
 
-<p align="center"><img src="docs/screenshots/desktop-today.png" width="820" alt="The Focus desktop app on Today: Get started, the focus timer and what was recorded today"></p>
+<p align="center"><img src="docs/screenshots/desktop-today.png" width="820" alt="The Focus desktop app on Today: the focus timer and what was recorded today"></p>
 
 ## What it does
 
@@ -20,7 +20,6 @@
 - **Study tools.** Questions come from your files (PDF, Word, text, code, images with on-device OCR) or from typed topics. You can enter them by hand, import quiz JSON, or generate drafts with an AI you choose, after giving consent each time. Each material is worked through until every question has been answered correctly: correct answers rest for 60 hours, missed ones come back first, and a failed quiz retakes the material. New material waits its turn. After a quiz that didn't pass, **Practise the ones I missed** goes over just those questions with the answer straight away; it unlocks nothing and doesn't change the cooldown.
 - **Challenges and practice by skill** (coding, maths, networking labs), graded on your computer: labs are checked against pasted device output and exercises against tests, and only checked work counts toward weekly goals.
 - **Insights and streaks** derived only from recorded sessions. They show activity, never "productivity".
-- **Get started.** Three steps worked out from your own setup (block a site, add questions, try a quiz), with **Hide this** and a Settings switch to bring it back.
 - **Updates.** The Windows app and the AppImage download a new release in the background, check it against its SHA-256 checksum and install it when you press **Restart and update**. The .deb install, the phone and the extension check the same releases and offer the download.
 - **Gentle focus reminders.** At most five a day, Monday to Saturday, and only until you have recorded 60 minutes.
 - **An emergency bypass**, kept in desktop Settings behind a typed reason, a five-minute wait and an explicit confirmation.
@@ -42,11 +41,11 @@ Your data stays on your devices. There is no account and no cloud sync. The desk
 |---|
 | <img src="docs/screenshots/settings-updates.png" width="820" alt="Settings with the Updates section: installed and latest version, last check and the automatic-check switch"> |
 
-**Focus for Android** (Today with Get started, in Skeuomorphic Glass and Soft Blush; blocking setup; the gate for a blocked app):
+**Focus for Android** (Today with a running session, in Skeuomorphic Glass and Soft Blush; blocking setup; the gate for a blocked app):
 
 | Today | Sites | Gate |
 |---|---|---|
-| <img src="docs/screenshots/phone-today.png" width="250" alt="The phone's Today page with the Get started steps"> | <img src="docs/screenshots/phone-sites.png" width="250" alt="The phone's Sites tab with blocking status chips and the How to turn it on steps"> | <img src="docs/screenshots/phone-gate.png" width="250" alt="The gate page saying Instagram is blocked, with the ways to unlock it: a quiz, study material, or waiting for a break"> |
+| <img src="docs/screenshots/phone-today.png" width="250" alt="The phone's Today page with a running focus session"> | <img src="docs/screenshots/phone-sites.png" width="250" alt="The phone's Sites tab with blocking status chips and the How to turn it on steps"> | <img src="docs/screenshots/phone-gate.png" width="250" alt="The gate page saying Instagram is blocked, with the ways to unlock it: a quiz, study material, or waiting for a break"> |
 
 **Pairing the phone** (desktop Settings › Phone sync):
 

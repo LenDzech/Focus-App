@@ -10,7 +10,6 @@
   const dur = ms => { const h = Math.floor(ms / 3600000), m = Math.round((ms % 3600000) / 60000); return h >= 24 ? `${Math.floor(h / 24)} day${h >= 48 ? 's' : ''}${h % 24 ? ` ${h % 24} h` : ''}` : h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`; };
   const t12 = hhmm => { const [h, m] = hhmm.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  window.bindGetStartedSwitch && window.bindGetStartedSwitch($('gsShow'));
   window.renderRich = s => {
     // Today: streak and the daily goal, the next scheduled session
     const mins = Math.round(s.sessionsToday.reduce((a, r) => a + r.actualMs, 0) / 60000), goal = Math.round((s.goalMs || 3600000) / 60000);
@@ -39,9 +38,5 @@
     if ($('prSupportBox')) $('prSupportBox').hidden = !$('prSupport').textContent.trim();
     chips('skChips', [[plural(items('prSkills'), 'skill')]]);
     chips('tkChips', [[plural(items('prTasks'), 'task')]]);
-    // Get started (Today)
-    const names = s.sites.slice(0, 2).map(r => r.domain);
-    window.renderGetStarted && window.renderGetStarted($('gsCard'), { sites: s.sites.length, sitesLabel: names.length ? names.join(' and ') + (s.sites.length > 2 ? ` and ${s.sites.length - 2} more` : '') : '', usable: s.quiz ? s.quiz.bank.usable : 0, quizzed: !!(s.quiz && s.quiz.lastResult), lastVerdict: s.quiz && s.quiz.lastResult ? (['pass', 'perfect', 'grace'].includes(s.quiz.lastResult.verdict) ? 'passed' : 'not passed') : '', unlockMin: Math.round(s.settings.siteUnlockMs / 60000) },
-      { surface: 'desktop', go: { sites: () => { window.selectTab('sites'); $('siteIn').focus(); }, material: () => { window.selectTab('materials'); $('matPick').focus(); }, quiz: () => { window.selectTab('quiz'); const q = $('quizStart'); q && q.focus(); } } });
   };
 })();

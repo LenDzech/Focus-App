@@ -10,7 +10,7 @@ execSync('node build.mjs', { cwd: X, stdio: 'inherit' });
 const D = path.join(X, 'dist');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
-const copied = ['getstarted.js', 'extrich.js', 'styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
+const copied = ['extrich.js', 'styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
 for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js', 'practice.js', 'phoneSound.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
