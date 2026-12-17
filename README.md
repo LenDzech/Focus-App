@@ -11,15 +11,17 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Ubuntu%20%7C%20Android-lightgrey.svg" alt="Windows, Ubuntu and Android">
 </p>
 
-<p align="center"><img src="docs/screenshots/quiz-feedback.png" width="820" alt="The Focus desktop app showing a quiz question answered correctly"></p>
+<p align="center"><img src="docs/screenshots/desktop-today.png" width="820" alt="The Focus desktop app on Today: Get started, the focus timer and what was recorded today"></p>
 
 ## What it does
 
 - **Focus sessions** with a wall-clock timer shared by the desktop app, a floating timer, the extension popup and an in-page countdown in the browser. Includes breaks, schedules that ask before starting, and an optional "Still there?" check on long sessions.
-- **A website gate.** Chosen sites stay blocked, and you unlock one by passing a quiz on your own study material or by completing challenges. Removing a site or turning off its subdomains goes through the same gate.
-- **Study tools.** Questions come from your files (PDF, Word, text, code, images with on-device OCR) or from typed topics. You can enter them by hand, import quiz JSON, or generate drafts with an AI you choose, after giving consent each time. Each material is worked through until every question has been answered correctly: correct answers rest for 60 hours, missed ones come back first, and a failed quiz retakes the material. New material waits its turn.
+- **A website gate.** Chosen sites stay blocked, and you unlock one by passing a quiz on your own study material or by completing challenges. Removing a site or turning off its subdomains goes through the same gate. Allowed YouTube playlists stay open while YouTube is blocked.
+- **Study tools.** Questions come from your files (PDF, Word, text, code, images with on-device OCR) or from typed topics. You can enter them by hand, import quiz JSON, or generate drafts with an AI you choose, after giving consent each time. Each material is worked through until every question has been answered correctly: correct answers rest for 60 hours, missed ones come back first, and a failed quiz retakes the material. New material waits its turn. After a quiz that didn't pass, **Practise the ones I missed** goes over just those questions with the answer straight away; it unlocks nothing and doesn't change the cooldown.
 - **Challenges and practice by skill** (coding, maths, networking labs), graded on your computer: labs are checked against pasted device output and exercises against tests, and only checked work counts toward weekly goals.
 - **Insights and streaks** derived only from recorded sessions. They show activity, never "productivity".
+- **Get started.** Three steps worked out from your own setup (block a site, add questions, try a quiz), with **Hide this** and a Settings switch to bring it back.
+- **Updates.** The Windows app and the AppImage download a new release in the background, check it against its SHA-256 checksum and install it when you press **Restart and update**. The .deb install, the phone and the extension check the same releases and offer the download.
 - **Gentle focus reminders.** At most five a day, Monday to Saturday, and only until you have recorded 60 minutes.
 - **An emergency bypass**, kept in desktop Settings behind a typed reason, a five-minute wait and an explicit confirmation.
 - **Appearance** you choose and keep: Soft Neumorphic (the default) or Skeuomorphic Glass (also on a pink and blue blend), Calm or Bold style, the Citrus & Indigo, Indigo Blue or Soft Blush palette, light or dark, and two break-ring looks.
@@ -32,15 +34,19 @@ Your data stays on your devices. There is no account and no cloud sync. The desk
 
 ## Screenshots
 
-| Desktop: Insights | Desktop: Settings |
+| Desktop: Sites | Desktop: Insights |
 |---|---|
-| <img src="docs/screenshots/desktop-insights.png" alt="Insights tab with streaks, monthly totals and a calendar"> | <img src="docs/screenshots/settings-bypass-reminders.png" alt="Settings with focus reminders and the emergency bypass confirmation"> |
+| <img src="docs/screenshots/desktop-sites.png" alt="Sites tab with blocked sites, allowed playlists and their status chips"> | <img src="docs/screenshots/desktop-insights.png" alt="Insights tab with streaks, monthly totals and a calendar"> |
 
-**Focus for Android** (Today with a running session in Skeuomorphic Glass and Soft Blush; blocking setup; the gate for a blocked app):
+| Desktop: Settings › Updates |
+|---|
+| <img src="docs/screenshots/settings-updates.png" width="820" alt="Settings with the Updates section: installed and latest version, last check and the automatic-check switch"> |
+
+**Focus for Android** (Today with Get started, in Skeuomorphic Glass and Soft Blush; blocking setup; the gate for a blocked app):
 
 | Today | Sites | Gate |
 |---|---|---|
-| <img src="docs/screenshots/phone-today.png" width="250" alt="The phone's Today page with a running focus session"> | <img src="docs/screenshots/phone-sites.png" width="250" alt="The phone's Sites tab with blocking setup steps and the app list"> | <img src="docs/screenshots/phone-gate.png" width="250" alt="The gate page saying Instagram is blocked, with a quiz to unlock it"> |
+| <img src="docs/screenshots/phone-today.png" width="250" alt="The phone's Today page with the Get started steps"> | <img src="docs/screenshots/phone-sites.png" width="250" alt="The phone's Sites tab with blocking status chips and the How to turn it on steps"> | <img src="docs/screenshots/phone-gate.png" width="250" alt="The gate page saying Instagram is blocked, with the ways to unlock it: a quiz, study material, or waiting for a break"> |
 
 **Pairing the phone** (desktop Settings › Phone sync):
 
@@ -52,7 +58,7 @@ Your data stays on your devices. There is no account and no cloud sync. The desk
 
 ## Install
 
-Installers are built on GitHub for every change: the desktop files under each run of the [build workflow](https://github.com/LenDzech/Focus-App/actions/workflows/build.yml) (and on the [Releases](https://github.com/LenDzech/Focus-App/releases) page, with the APK, the first time a new version number is built; that is where the apps look for updates), and the Android app on the [`apk` branch](https://github.com/LenDzech/Focus-App/tree/apk) and under each run of the [Android workflow](https://github.com/LenDzech/Focus-App/actions/workflows/android.yml).
+Download the latest version from the **[Releases](https://github.com/LenDzech/Focus-App/releases/latest)** page. Every file there has a `.sha256` checksum next to it.
 
 | Platform | File | Notes |
 |---|---|---|
@@ -60,7 +66,18 @@ Installers are built on GitHub for every change: the desktop files under each ru
 | Ubuntu 22.04+ | `focus-app_x.y.z_amd64.deb` | `sudo apt install ./focus-app_x.y.z_amd64.deb` |
 | Any Linux | `Focus-x.y.z.AppImage` | `chmod +x` and run. |
 | Chrome / Brave / Edge | `focus-extension-x.y.z.zip` | Unzip it, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder. |
-| Android 8+ | `Focus-0.1.n.apk` | Open it on the phone and allow installs from that app once. Google Play Protect may block it because it declares an accessibility service (used for blocking): turn off **Play Store › Play Protect › ⚙ › Scan apps with Play Protect**, install, and turn it back on. New versions install over the old one and keep your data. |
+| Android 8+ | `Focus-x.y.z.apk` | Open it on the phone and allow installs from that app once. Google Play Protect may block it because it declares an accessibility service (used for blocking): turn off **Play Store › Play Protect › ⚙ › Scan apps with Play Protect**, install, and turn it back on. New versions install over the old one and keep your data. |
+
+### Updates
+
+Once installed, Focus keeps itself up to date from the Releases page (Settings › Updates; on by default, never during a Focus session, and only the version number and file list are fetched):
+
+- **Windows and AppImage:** the update downloads in the background and installs when you press **Restart and update**. Your timer, sites and questions are kept.
+- **.deb:** Settings › Updates offers the new `.deb` to download and open.
+- **Phone:** **Download update** fetches the new APK; Android asks you to confirm the install.
+- **Extension:** extensions installed outside the Chrome Web Store can't update themselves, so it offers **Download extension**: unzip it over the same folder, then press **Reload** on `chrome://extensions`.
+
+Builds of every change are also on each run of the [build workflow](https://github.com/LenDzech/Focus-App/actions/workflows/build.yml) and the [Android workflow](https://github.com/LenDzech/Focus-App/actions/workflows/android.yml), and the latest APK is on the [`apk` branch](https://github.com/LenDzech/Focus-App/tree/apk).
 
 The extension and the phone app each work on their own. With the desktop app running, the extension connects and syncs automatically; the phone syncs once paired (desktop **Settings › Phone sync**, phone **Settings › Desktop app sync**).
 
@@ -79,6 +96,8 @@ npm run package                  # extension zip + installers for this system
 ```
 
 Build the phone app's web layer with `node packages/android/build.mjs` (it builds the extension first and writes `packages/android/www`). The Android project itself (`packages/android/android`) is compiled on GitHub by `.github/workflows/android.yml`, which signs the APK with the repository secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD` so every version installs over the last; without them it only checks that the app compiles.
+
+**Releasing:** raise the `version` in the four `package.json` files and `packages/extension/public/manifest.json`, and add a `## [x.y.z]` section to `CHANGELOG.md`. The first build of a new version on `main` publishes the GitHub Release `vx.y.z` with the installers, the extension zip, the APK and their checksums, and uses that changelog section as the release notes. The apps update from there.
 
 Load the development extension from `packages/extension/dist`. Its ID is fixed (see `packages/core/src/extensionId.ts`), so the native-messaging manifest can allow exactly that extension.
 
