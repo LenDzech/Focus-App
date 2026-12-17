@@ -59,7 +59,7 @@
   function paintUpdates() {
     const card = $('extUpdates'); if (!card) return; const u = load(), v = installed(), newer = u.latest && cmp(u.latest, v) > 0;
     $('euInstalled').textContent = v; $('euLatest').textContent = u.latest || '–'; $('euChecked').textContent = u.at ? new Date(u.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never';
-    $('euAuto').checked = !!u.on; $('euNote').hidden = !newer; $('euChip').hidden = !newer; $('euMsg').textContent = upMsg || (u.latest && !newer ? 'Focus is up to date.' : '');
+    $('euAuto').checked = !!u.on; $('euNote').hidden = !newer; $('euChip').hidden = !newer; if (newer && card.dataset.opened !== u.latest) { card.dataset.opened = u.latest; card.open = true; } $('euMsg').textContent = upMsg || (u.latest && !newer ? 'Focus is up to date.' : '');
     if (newer) { $('euText').replaceChildren(el('b', '', `Version ${u.latest} is available.`), phone ? ' Download it, then open the file. Android asks you to confirm the install; your data stays on this phone.' : ' Download it, unzip it over your current Focus extension folder, then press Reload on the browser\'s extensions page. Your sites and questions are kept.');
       const a = $('euGet'); a.href = u.url || 'https://github.com/LenDzech/Focus-App/releases/latest'; $('euNotes').textContent = u.notes || ''; $('euNotesBtn').hidden = !u.notes; } }
   function updates() {
@@ -71,7 +71,7 @@
       <label class="row">Check for updates automatically<input id="euAuto" type="checkbox" role="switch" /></label>
       <div class="form"><button class="btn" id="euCheck" type="button">Check now</button><span class="muted" id="euMsg" role="status" aria-live="polite"></span></div>
       <div class="qcall">${INFO}<span class="qdiv"></span><p>${phone ? 'Focus for Android is installed from a file, so it can\'t update itself: it checks for a newer version and downloads it for you to install.' : 'Extensions installed outside the Chrome Web Store can\'t update themselves, so Focus checks for a newer version and offers the download.'} Only the version number is checked, from the project's public releases on GitHub; nothing about you or your data is sent.</p></div></div>`;
-    const after = [...list.querySelectorAll(':scope > details.setsec')].find(x => (x.querySelector('h2') || {}).textContent > 'Updates'); after ? after.before(d) : list.append(d); // sections stay in alphabetical order, folded
+    list.prepend(d); // first under the top card; folded until an update is available
     $('euAuto').addEventListener('change', e => { store({ ...load(), on: e.target.checked }); if (e.target.checked) check(false); });
     $('euCheck').addEventListener('click', () => check(true));
     $('euNotesBtn').addEventListener('click', e => { const open = e.currentTarget.getAttribute('aria-expanded') !== 'true'; e.currentTarget.setAttribute('aria-expanded', String(open)); $('euNotes').hidden = !open; });

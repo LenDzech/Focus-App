@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
+### Changed
+- Settings > Updates is now the first section under General on the desktop app, extension and phone, without a picture. It stays folded and opens by itself when an update is ready.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

@@ -25,8 +25,8 @@ describe('Settings organization', () => {
   });
   it('desktop: the other sections are in alphabetical order of their names, and all start closed', () => {
     const names = settingsOf(mainHtml).folds.map(f => f.name);
-    expect(names).toEqual(['Appearance', 'Challenges', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Practice reminder', 'Sounds', '"Still there?" for auto-Pomodoro', 'Updates']);
-    expect([...names].sort((a, b) => key(a).localeCompare(key(b)))).toEqual(names);
+    expect(names).toEqual(['Updates', 'Appearance', 'Challenges', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Practice reminder', 'Sounds', '"Still there?" for auto-Pomodoro']);
+    const rest = names.slice(1); expect([...rest].sort((a, b) => key(a).localeCompare(key(b)))).toEqual(rest); // Updates first, the rest alphabetical
     for (const f of settingsOf(mainHtml).folds) expect(f.attrs).not.toMatch(/\bopen\b/);
   });
   it('desktop: each section keeps its controls in their order (spot checks)', () => {
