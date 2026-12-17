@@ -25,7 +25,7 @@ async function loadList() { const r = await api.action('listQuestions'); const u
     else { const ed = E('button', { className: 'btn', textContent: 'Edit', onclick: () => edit(q.id) }), rm = E('button', { className: 'btn', textContent: 'Remove', onclick: () => api.action('removeQuestion', q.id) }); ed.setAttribute('aria-label', `Edit: ${q.prompt}`); rm.setAttribute('aria-label', `Remove: ${q.prompt}`); li.append(ed, rm); }
     ul.append(li); }); }
 // "About questions and fresh material": the i button opens and closes the text (closed each time the app opens)
-$('aboutBtn').addEventListener('click', () => { const open = $('aboutBtn').getAttribute('aria-expanded') !== 'true'; $('aboutBtn').setAttribute('aria-expanded', String(open)); $('aboutText').hidden = !open; });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button.qinfo'); if (!b) return; const t = document.getElementById(b.getAttribute('aria-controls')); if (!t) return; const open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(open)); t.hidden = !open; }); // every (i) box: opens and closes the text it controls
 async function edit(id) { const r = await api.action('getQuestion', id); if (!r.ok) { $('qErr').textContent = r.error; return; } const q = r.value; clearForm(); editingId = id;
   $('qType').value = q.type; toggleType(); $('qPrompt').value = q.prompt; $('qExpl').value = q.explanation || ''; $('qSource').value = q.source || '';
   if (q.type === 'mc') { $('qOptions').value = q.options.join('\n'); $('qCorrect').value = q.answer + 1; } else $('qAnswers').value = q.answers.join('\n');
@@ -46,7 +46,9 @@ function renderResult(r, s) { const pass = r.verdict === 'pass' || r.verdict ===
   $('resultBadge').className = 'badge ' + (tone === 'ok' ? 'teal' : tone === 'warn' ? 'yellow' : 'coral'); const chipEl = $('resultChip'); chipEl.className = 'chip ' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad'); chipEl.textContent = `${label} · ${when(r.at)}`;
   $('resRight').textContent = `${r.correct} / ${r.total}`; $('resScore').textContent = `${pctOf(r)}%`;
   const min = ms => `${Math.round(ms / 60000)} min`; $('resUnlock').textContent = r.unlock === 'all' ? `All · ${min(s.settings.allUnlockMs)}` : r.unlock === 'site' ? min(s.settings.siteUnlockMs) : r.unlock === 'grace' ? 'Short' : 'None';
-  $('resultNote').className = 'qnote ' + tone; $('resultMsg').textContent = r.message; }
+  $('resultNote').className = 'qnote ' + tone; $('resultMsg').textContent = r.message;
+  const missed = Math.max(0, (r.answered ?? r.total) - r.correct), canPractise = !pass && missed > 0;
+  $('practiseMissed').hidden = !canPractise; $('practiseNote').hidden = !canPractise; if (canPractise) $('practiseMissedTxt').textContent = `Practise the ${missed} I missed`; }
 $('cpGo').addEventListener('click', async () => { const r = await api.action('quizContinue'); if (!r.ok) $('cpErr').textContent = r.error; });
 $('cpStop').addEventListener('click', async () => { const r = await api.action('quizStop'); if (!r.ok) $('cpErr').textContent = r.error; });
 $('qSubmit').addEventListener('click', () => { const v = $('shortIn')?.value ?? ''; if (!v.trim()) { $('qWarn').textContent = 'Type an answer, or wait for the timer to run out.'; return; } answer(v, null); });
@@ -124,11 +126,39 @@ window.renderQuiz = function (s) {
     const sec = Math.ceil(a.remainingMs / 1000), mark = `${a.index}-${sec <= 5 ? 5 : sec <= 10 ? 10 : 0}`; if ((sec <= 10) && mark !== announced) { announced = mark; document.getElementById('sr').textContent = `${sec <= 5 ? 5 : 10} seconds left`; } }
   else { activeKey = ''; window.__q = null; }
   // result
-  const r = q.lastResult; $('resultCard').hidden = !r; if (!r) closeResult(false); if (r) { renderResult(r, s); $('resultInvite').hidden = !r.inviteFresh; if (r.at !== lastResultAt) { lastResultAt = r.at; $('review').hidden = true; $('review').replaceChildren(); if (quizHere) { quizHere = false; openResult(); if (window.cheer) cheer(quizCheer(r)); } } }
+  const r = q.lastResult; $('resultCard').hidden = !r || !!prac; if (prac && r && r.at !== prac.at) endPractice(false); if (!r) closeResult(false); if (r) { renderResult(r, s); $('resultInvite').hidden = !r.inviteFresh; if (r.at !== lastResultAt) { lastResultAt = r.at; $('review').hidden = true; $('review').replaceChildren(); if (quizHere) { quizHere = false; openResult(); if (window.cheer) cheer(quizCheer(r)); } } }
   }
   // unlocks
   const ul = $('unlockList'), mine = q.unlocks.filter(u => u.by !== 'challenge'); ul.replaceChildren(); if (!mine.length) ul.append(E('li', { className: 'muted', textContent: 'No unlocks active.' })); // challenge unlocks show on the Challenges tab
   mine.forEach(u => ul.append(E('li', {}, E('span', { textContent: u.site === '*' ? 'All blocked sites' : u.site }), E('span', { className: 'chip ok', textContent: fmt(u.until - s.now) + ' left' }))));
 };
 
+
+// Practise the ones I missed: a round of the questions answered wrong in the last quiz, right here, with the answer and explanation
+// straight away. A wrong one comes back later in the round. It never unlocks anything and never changes the cooldown: nothing is sent.
+let prac = null;
+const normPrac = t => String(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s.\-]/gu, '').replace(/\s+/g, ' ').trim();
+function endPractice(back = true) { prac = null; $('pracCard').hidden = true; const r = $('resultCard'); r.hidden = false; if (back) $('practiseMissed').focus(); }
+function pracShow() {
+  const x = prac.queue[0], done = prac.total - prac.queue.length; $('pracCount').textContent = `Question ${Math.min(prac.total, done + 1)} of ${prac.total}`; $('pracBar').style.width = `${Math.round(done / prac.total * 100)}%`;
+  $('pracFb').hidden = true; $('pracNext').hidden = true; prac.answered = false; $('pracLegend').textContent = x.prompt; const body = $('pracBody'); body.replaceChildren();
+  if (x.kind === 'mc' && x.options) x.options.forEach((o, i) => { const b = E('button', { className: 'opt', type: 'button' }); b.append(E('span', { className: 'key', textContent: String(i + 1) }), o); if (o === x.correctAnswer) b.dataset.right = '1'; b.addEventListener('click', () => pracAnswer(o, b)); body.append(b); });
+  else { const w = E('div', { className: 'pracshort' }), inp = E('input', { id: 'pracIn', autocomplete: 'off' }), go = E('button', { className: 'btn primary', type: 'button', textContent: 'Check' }); inp.setAttribute('aria-label', 'Your answer'); inp.dataset.right = x.correctAnswer.split(' / ')[0];
+    const check = () => { if (inp.value.trim()) pracAnswer(inp.value, null); }; go.addEventListener('click', check); inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); }); w.append(inp, go); body.append(w); }
+  const f = body.querySelector('button, input'); f && f.focus();
+}
+function pracAnswer(ans, btn) {
+  if (prac.answered) return; prac.answered = true; const x = prac.queue.shift(), right = x.kind === 'mc' ? ans === x.correctAnswer : x.correctAnswer.split(' / ').some(a => normPrac(a) === normPrac(ans));
+  if (x.kind === 'mc') $('pracBody').querySelectorAll('button.opt').forEach(b => { b.disabled = true; const t = b.lastChild.textContent; if (b === btn) b.classList.add('picked', right ? 'right' : 'wrong'); else if (t === x.correctAnswer) b.classList.add('right'); });
+  else { const i = $('pracIn'); i.disabled = true; }
+  if (!right) prac.queue.push(x); // it comes back later in this round
+  const fb = $('pracFb'); fb.className = 'qnote ' + (right ? 'ok' : 'bad'); fb.hidden = false; const t = $('pracFbText'); t.replaceChildren(E('b', { textContent: right ? 'Right. ' : `Not quite: it's ${x.correctAnswer}. ` }), x.explanation || '', right ? '' : (x.explanation ? ' ' : '') + 'This one comes back later in this practice.');
+  const n = $('pracNext'); n.hidden = false; n.textContent = prac.queue.length ? 'Next question' : 'Finish'; n.focus();
+}
+$('pracNext').addEventListener('click', () => { if (!prac) return; if (prac.queue.length) return pracShow();
+  $('pracCount').textContent = `All ${prac.total} answered correctly`; $('pracBar').style.width = '100%'; $('pracLegend').textContent = ''; $('pracBody').replaceChildren(); const fb = $('pracFb'); fb.className = 'qnote ok'; fb.hidden = false;
+  $('pracFbText').replaceChildren(E('b', { textContent: 'Practice done. ' }), 'It didn\'t unlock anything or change your cooldown.'); $('pracNext').hidden = true; $('pracEnd').textContent = 'Done'; $('pracEnd').focus(); });
+$('pracEnd').addEventListener('click', () => endPractice());
+$('practiseMissed').addEventListener('click', async () => { const r = await api.action('quizReview'); const items = (r.ok ? r.value : []).filter(x => !x.correct); if (!items.length) return;
+  closeResult(false); prac = { queue: items.slice(), total: items.length, at: lastResultAt }; $('resultCard').hidden = true; $('pracCard').hidden = false; $('pracEnd').textContent = 'End practice'; pracShow(); });
 })();

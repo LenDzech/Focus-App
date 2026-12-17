@@ -51,8 +51,8 @@ function render(s) {
   }
   if (!dirty && !['focusMin', 'rewindMin', 'quizLen', 'siteMin', 'allMin'].includes(document.activeElement && document.activeElement.id)) { $('focusMin').value = s.settings.focusMs / 60000; $('rewindMin').value = s.settings.rewindMs / 60000; $('login').checked = s.settings.startAtLogin; $('quizLen').value = s.settings.quizLength; $('siteMin').value = s.settings.siteUnlockMs / 60000; $('allMin').value = s.settings.allUnlockMs / 60000; }
 }
-const renderAll = s => { render(s); renderEmergency(s); renderReminders(s); renderSoundAndAuto(s); window.renderSites && window.renderSites(s); window.renderSchedule && window.renderSchedule(s); window.renderInsights && window.renderInsights(s); window.renderMaterials && window.renderMaterials(s); window.renderChallenges && window.renderChallenges(s); window.renderPractice && window.renderPractice(s); window.renderScreen && window.renderScreen(s); window.renderCelebrate && window.renderCelebrate(s); window.renderQuiz && window.renderQuiz(s); };
-window.selectTab = select;
+const renderAll = s => { lastState = s; render(s); renderEmergency(s); renderReminders(s); renderSoundAndAuto(s); window.renderSites && window.renderSites(s); window.renderSchedule && window.renderSchedule(s); window.renderInsights && window.renderInsights(s); window.renderMaterials && window.renderMaterials(s); window.renderChallenges && window.renderChallenges(s); window.renderPractice && window.renderPractice(s); window.renderScreen && window.renderScreen(s); window.renderCelebrate && window.renderCelebrate(s); window.renderQuiz && window.renderQuiz(s);  window.renderRich && window.renderRich(s); window.renderUpdates && window.renderUpdates(s); };
+window.selectTab = select; let lastState = null; window.__gsRefresh = () => { if (lastState && window.renderRich) window.renderRich(lastState); };
 api.onState(renderAll); api.getState().then(renderAll);
 const STATUS = { ok: 'works', limited: 'limited', unsupported: 'not available' };
 function showCompat(items) {

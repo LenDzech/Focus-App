@@ -11,7 +11,7 @@ const css = read(path.join(R, 'styles.css')), mainHtml = read(path.join(R, 'main
 function settingsOf(html: string) {
   const a = html.indexOf('<section id="view-settings"'), sec = html.slice(a, html.indexOf('</section>', a));
   const list = sec.slice(sec.indexOf('<div class="setlist" id="setList">'));
-  const folds = [...list.matchAll(/<details class="card setsec"([^>]*)><summary class="card-head">[\s\S]*?<h2[^>]*>([\s\S]*?)<\/h2><\/summary>/g)].map(m => ({ attrs: m[1], name: m[2].replace(/<[^>]+>/g, '') }));
+  const folds = [...list.matchAll(/<details class="card setsec(?: rich)?"([^>]*)>(?:<svg class="qart"[\s\S]*?<\/svg>)?<summary class="card-head">[\s\S]*?<h2[^>]*>([\s\S]*?)<\/h2>(?:<span[^>]*>[^<]*<\/span>)?<\/summary>/g)].map(m => ({ attrs: m[1], name: m[2].replace(/<[^>]+>/g, '') }));
   const includes = [...list.matchAll(/<!--include:(\w+):fold-->/g)].map(m => m[1]);
   return { sec, before: sec.slice(0, sec.indexOf('<div class="setlist"')), folds, includes };
 }
@@ -20,12 +20,12 @@ const key = (n: string) => n.replace(/^[^A-Za-z0-9]+/, '').toLowerCase();
 describe('Settings organization', () => {
   it('desktop: General comes first and stays a plain, always-open card, exactly as before', () => {
     const s = settingsOf(mainHtml);
-    expect(s.before).toMatch(/^<section id="view-settings" role="tabpanel" class="setview" hidden>\s*<div class="card"><div class="card-head">[\s\S]*<h2>General<\/h2><\/div>\s*<label class="row">Start with the system<input id="login" type="checkbox" \/><\/label><p class="err" id="genErr" role="alert"><\/p><\/div>\s*$/);
+    expect(s.before).toMatch(/^<section id="view-settings" role="tabpanel" class="setview" hidden>\s*<div class="card"><div class="card-head">[\s\S]*<h2>General<\/h2><\/div>\s*<label class="row">Start with the system<input id="login" type="checkbox" \/><\/label><label class="row">Show Get started on Today<input id="gsShow" type="checkbox" \/><\/label><p class="err" id="genErr" role="alert"><\/p><\/div>\s*$/);
     expect(s.folds.map(f => f.name)).not.toContain('General');
   });
   it('desktop: the other sections are in alphabetical order of their names, and all start closed', () => {
     const names = settingsOf(mainHtml).folds.map(f => f.name);
-    expect(names).toEqual(['Appearance', 'Challenges', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Practice reminder', 'Sounds', '"Still there?" for auto-Pomodoro']);
+    expect(names).toEqual(['Appearance', 'Challenges', 'Compatibility check', 'Emergency bypass', 'Focus reminders', 'Phone sync', 'Practice reminder', 'Sounds', '"Still there?" for auto-Pomodoro', 'Updates']);
     expect([...names].sort((a, b) => key(a).localeCompare(key(b)))).toEqual(names);
     for (const f of settingsOf(mainHtml).folds) expect(f.attrs).not.toMatch(/\bopen\b/);
   });
@@ -42,7 +42,7 @@ describe('Settings organization', () => {
     expect(extHtml.indexOf('<!--include:schedule:fold-->')).toBeLessThan(extHtml.indexOf('id="soundCard"'));
     expect(extHtml.indexOf('<!--include:schedule:fold-->')).toBeGreaterThan(extHtml.indexOf('<h2>Focus and quiz settings</h2>'));
     const build = read(path.join(X, '..', 'build.mjs')); expect(build).toMatch(/replace\('<!--include:schedule:fold-->', fold\(part\('schedule'\)\)\)/);
-    expect(mainHtml).toMatch(/<!--shared:schedule--><div class="card" id="schedCard"><div class="card-head">/); // the shape fold() expects
+    expect(mainHtml).toMatch(/<!--shared:schedule--><div class="card(?: rich)?" id="schedCard"><div class="card-head">/); // the shape fold() expects
   });
   it('clicking a section opens it and closes any other open one; General is not affected', () => {
     class Details { open = false; parentElement: any; constructor(p: any) { this.parentElement = p; } }

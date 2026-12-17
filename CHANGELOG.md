@@ -4,7 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Added
+- Updates. The desktop app (Windows installer and AppImage) downloads a newer release in the background, checks it against the release's SHA-256 checksums, and installs it on "Restart and update" (Settings > Updates: Installed / Ready / Last checked, "What's new", and a switch for automatic checks). A .deb install, the phone and the extension check the same releases and offer the download. Only the version number is checked, never during a Focus session.
+- Get started: three steps worked out from your own setup, on the desktop app's Today, the extension's Sites tab and the phone's Today, with "Hide this" and a Settings switch to bring it back.
+- Practise the ones I missed: after a quiz that didn't pass, a practice round of just the missed questions with instant feedback (your pick in red, the right answer in green, the explanation); a missed one comes back later in the round. No time limit, no unlock, no change to the cooldown.
+- The desktop app's Today, Focus, Sites, Materials, Practice and Insights cards in the same style as Quiz and Study: chips under the title, a thin line, tinted notes, ⓘ boxes for "how it works" (closed until opened), number boxes, even columns, and a small picture on each tab's main card (smaller on narrow windows instead of hidden).
+- Phone: Recorded today as number boxes with goal and streak chips; Blocking on this phone with status chips and a "How to turn it on" ⓘ box; an app count on Apps on this phone. Extension popup: today's numbers as boxes.
+- Block page (extension and phone): each way to unlock in its own row with an icon and a line on how it works, including "Wait for a break".
 - Redesigned Study tab in the same style as the quiz cards: the question bank shows Questions / Never used / Usable now and the material chips, and "About questions and fresh material" opens and closes from its ⓘ button (closed when the app opens). Add a question and Import questions get the same headers and larger buttons; the question list runs the full width with a count, and each question shows its type and source, a "locked" chip or Edit and Remove. Cards are only as tall as their content.
 
 ### Changed

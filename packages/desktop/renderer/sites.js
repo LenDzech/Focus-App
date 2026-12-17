@@ -16,9 +16,11 @@ const E = (tag, props = {}, ...kids) => { const n = Object.assign(document.creat
 function ytCard() {
   let card = document.getElementById('ytCard'); if (card) return card; const view = document.getElementById('view-sites'); if (!view) return null;
   const android = document.documentElement.classList.contains('android');
-  card = E('div', { className: 'card', id: 'ytCard' }); card.hidden = true;
+  card = E('div', { className: 'card rich', id: 'ytCard' }); card.hidden = true;
   card.innerHTML = '<div class="card-head"><span class="badge orange" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span><h2>Allowed playlists</h2></div>';
-  card.append(E('p', { className: 'muted', textContent: 'While YouTube is blocked, these playlists stay open: the playlist page and its videos when you play them inside it. Everything else on YouTube stays blocked, and recommendations are hidden. Up to 4.' }),
+  const intro = E('div', { className: 'qcall' }); intro.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span class="qdiv"></span>';
+  intro.append(E('p', { textContent: 'While YouTube is blocked, these playlists stay open: the playlist page and its videos when you play them inside it. Everything else on YouTube stays blocked, and recommendations are hidden. Up to 4.' }));
+  card.append(E('div', { className: 'chips', id: 'ytChips' }), E('div', { className: 'qhr' }), intro,
     E('div', { className: 'form' }, E('input', { id: 'ytIn', placeholder: 'https://www.youtube.com/playlist?list=…', size: 30 }), E('button', { className: 'btn primary', id: 'ytAdd', textContent: 'Add playlist' })),
     E('p', { className: 'muted', id: 'ytNote', role: 'status' }), E('p', { className: 'err', id: 'ytErr', role: 'alert' }), E('ul', { className: 'list', id: 'ytList' }),
     E('p', { className: 'muted', textContent: android ? 'This works in Chrome, Brave and Edge on your computer with the Focus extension. On this phone, YouTube stays blocked (app and browser), since Focus can\'t see which playlist is playing.' : 'Works in Chrome, Brave and Edge with the Focus extension. On the phone, the YouTube app stays blocked.' }));
@@ -31,6 +33,7 @@ function ytCard() {
 function renderYt(s) {
   const card = ytCard(); if (!card) return; const show = s.sites.some(r => r.domain === 'youtube.com' || r.domain === 'www.youtube.com') || (s.ytPlaylists || []).length > 0; card.hidden = !show; if (!show) return;
   const list = s.ytPlaylists || [], full = list.length >= 4, focus = !!s.focusActive;
+  { const ch = $('ytChips'), key = `${list.length}`; if (ch && changed(ch, key)) { const c = E('span', { className: 'chip', textContent: `${list.length} of 4` }); ch.replaceChildren(c); } }
   $('ytAdd').disabled = focus || full; $('ytIn').disabled = focus || full;
   const note = focus ? 'Playlists can\'t be added or changed during Focus Mode. You can still remove one.' : full ? 'You have 4 playlists, the most allowed. Remove one to add another.' : !list.length ? 'The first playlist you add opens right away. Ones added after that take effect 3 hours later.' : 'A playlist added now takes effect 3 hours later.';
   if (!$('ytNote').textContent.startsWith('Added.') || focus) $('ytNote').textContent = note;

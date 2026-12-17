@@ -32,7 +32,7 @@ function renderAuto(s) {
 function render(s) {
   renderAuto(s);
   if (first && window.setQuizSite) { first = false; if (site) window.setQuizSite(site); }
-  window.renderSites(s); window.renderQuiz(s); window.renderSchedule(s); window.renderInsights && window.renderInsights(s); window.renderCelebrate && window.renderCelebrate(s);
+  window.renderSites(s); window.renderQuiz(s); window.renderSchedule(s); window.renderInsights && window.renderInsights(s); window.renderCelebrate && window.renderCelebrate(s); window.renderExtRich && window.renderExtRich(s, 'app');
   if (!dirty && !FIELDS.includes(document.activeElement && document.activeElement.id)) { $('focusMin').value = s.settings.focusMs / 60000; $('rewindMin').value = s.settings.rewindMs / 60000; $('quizLen').value = s.settings.quizLength; $('siteMin').value = s.settings.siteUnlockMs / 60000; $('allMin').value = s.settings.allUnlockMs / 60000; }
   const chips = $('chips'); chips.replaceChildren(); const c = document.createElement('span'); c.className = 'chip' + (s.connection.connected ? ' ok' : ' warn'); c.innerHTML = '<span class="dot" aria-hidden="true"></span>'; c.append(s.connection.connected ? 'Synced with desktop app' : 'Standalone: this browser only'); chips.append(c);
   const n = document.createElement('span'); n.className = 'chip'; n.textContent = `${s.sites.length} blocked site${s.sites.length === 1 ? '' : 's'}`; chips.append(n); setTabCount('sites', s.sites.length || null);

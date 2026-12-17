@@ -611,7 +611,9 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .qcard { overflow: hidden; }
 .qcard > .card-head, .qres > .card-head { margin-bottom: 0; position: relative; z-index: 1; }
 .qcard > .chips, .qres > .chips { margin: -6px 0 0; position: relative; z-index: 1; }
-.qcard:has(> .qart) > .card-head, .qcard:has(> .qart) > .chips { padding-right: 130px; }
+.card:has(> .qart) { position: relative; overflow: hidden; }
+.card:has(> .qart) > .card-head, .card:has(> .qart) > .chips { padding-right: 130px; }
+.card:has(> .qart) > summary.card-head { padding-right: 130px; }
 #resultBadge .qb-fail { display: none; } #resultBadge:is(.yellow, .coral) .qb-pass { display: none; } #resultBadge:is(.yellow, .coral) .qb-fail { display: block; }
 .chip.qcount { display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: color-mix(in srgb, var(--accent) 42%, var(--ink)); }
 .qart { position: absolute; right: 8px; top: 8px; width: 130px; height: 82px; pointer-events: none; }
@@ -655,7 +657,7 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 .qnote.warn { background: var(--warn-bg); border: 1px solid color-mix(in srgb, var(--warn-fg) 20%, transparent); } .qnote.warn > svg { color: var(--warn-fg); }
 .qnote.bad { background: var(--bad-bg); border: 1px solid color-mix(in srgb, var(--bad-fg) 20%, transparent); } .qnote.bad > svg { color: var(--bad-fg); }
 .qres .invite { margin: 0; }
-@media (max-width: 720px) { .qcard:has(> .qart) > .card-head, .qcard:has(> .qart) > .chips { padding-right: 0; } .qart { display: none; } .qstats { gap: 8px; } .qstats > div { padding: 10px; } .qsel { min-width: 0; width: 100%; } }
+@media (max-width: 720px) { .card:has(> .qart) > .card-head, .card:has(> .qart) > .chips, .card:has(> .qart) > summary.card-head { padding-right: 96px; } .qart { width: 100px; height: 64px; right: 4px; top: 6px; } .qstats { gap: 8px; } .qstats > div { padding: 10px; } .qsel { min-width: 0; width: 100%; } }
 
 /* Study tab, in the same style as the quiz cards */
 #view-study > .card { align-self: start; }
@@ -691,3 +693,56 @@ table.skilltab th, table.skilltab td { text-align: left; padding: var(--s1) var(
 }
 #importCard #importText { flex: 1; min-height: 120px; }
 #addCard > label.qfield:first-of-type { flex: 1; } #addCard #qPrompt { flex: 1; min-height: 64px; }
+
+/* The same card pattern on every tab: chips under the title, a thin line, tinted notes, closed (i) boxes, number boxes */
+.card.rich { display: flex; flex-direction: column; gap: 16px; }
+.card.rich > .card-head, .card.rich > summary.card-head { margin-bottom: 0; position: relative; z-index: 1; }
+.card.rich > :not(.card-head):not(summary):not(.qart) { margin-top: 0; margin-bottom: 0; }
+.card.rich > .chips { margin-top: -6px; position: relative; z-index: 1; }
+details.card.rich > .setbody { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+details.card.rich > .setbody > * { margin-top: 0; margin-bottom: 0; }
+.qabout > div > div, .qabout > div > p { margin: 4px 0 0; }
+.qabout > div > div[hidden], .qabout > div > p[hidden] { display: none; }
+.qcall p, .qnote p, .qbad p { margin: 0; }
+.qnote.warn > svg { color: var(--warn-fg); }
+.grid > .card.rich { align-self: stretch; }
+/* Number tiles inside the restyled cards: the same boxes as Quiz and Study */
+.card.rich .stats, .card.rich .statrow, #todayStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; margin: 0; }
+.card.rich .stat, .card.rich .statrow > div, #todayStats > div { padding: 12px 14px; border-radius: var(--r-inner); background: var(--field); border: 1px solid var(--edge); border-left: 1px solid var(--edge); }
+.card.rich .stat:first-child, .card.rich .statrow > div:first-child, #todayStats > div:first-child { padding-left: 14px; border-left: 1px solid var(--edge); }
+:root:not(.wpage)[data-finish^="glass"] .card.rich .stat, :root:not(.wpage)[data-finish^="glass"] .card.rich .statrow > div, :root:not(.wpage)[data-finish^="glass"] #todayStats > div { background: var(--gl-field); }
+/* Get started */
+.gs { grid-column: 1 / -1; }
+.gsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.gstep { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-inner); background: var(--field); border: 1px solid var(--edge); min-width: 0; }
+:root:not(.wpage)[data-finish^="glass"] .gstep { background: var(--gl-field); }
+.gstep .t { display: flex; flex-direction: column; gap: 4px; flex: 1; } .gstep .t > b { font-weight: 600; color: var(--ink); } .gstep .t > span { font-size: 13.5px; color: var(--ink2); }
+.gstep > .btn { align-self: flex-start; }
+.gstep.done { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok-fg) 20%, transparent); }
+.gstep.done .t > span { color: var(--ok-fg); }
+.gnum { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--edge); color: var(--ink); flex: none; }
+.gstep.done .gnum { background: var(--ok-fg); color: var(--surface); border-color: transparent; }
+.gs .form { margin: 0; align-items: center; }
+@container (max-width: 720px) { .gsteps { grid-template-columns: minmax(0, 1fr); } .gstep { flex-direction: row; align-items: center; flex-wrap: wrap; } .gstep .t { min-width: 160px; } .gstep > .btn { align-self: center; } }
+@media (max-width: 560px) { .gsteps { grid-template-columns: minmax(0, 1fr); } .gstep { flex-direction: row; align-items: center; flex-wrap: wrap; } .gstep .t { min-width: 150px; } }
+/* Practise the ones I missed */
+#pracCard button.opt.right { border-color: var(--ok-fg); background: var(--ok-bg); color: var(--ok-fg); box-shadow: 0 0 0 1px var(--ok-fg); }
+#pracCard .qf legend { font-weight: 600; margin-bottom: 4px; color: var(--ink); }
+#pracFb .pf-ok, #pracFb .pf-bad { display: none; } #pracFb.ok .pf-ok, #pracFb.bad .pf-bad { display: block; flex: none; }
+#pracFb.ok > svg { color: var(--ok-fg); } #pracFb.bad > svg { color: var(--bad-fg); }
+#pracCard .pracshort { display: flex; gap: 10px; flex-wrap: wrap; } #pracCard .pracshort input { flex: 1; min-width: 180px; }
+#practiseMissed { display: inline-flex; align-items: center; gap: 8px; } #practiseMissed[hidden] { display: none; }
+#pracCard fieldset.qf { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 10px; } #pracCard .qf legend { padding: 0; font-size: 15px; line-height: 1.45; margin-bottom: 10px; }
+#pracCard > .bar { height: 4px; border-radius: 99px; background: var(--edge); overflow: hidden; } #pracCard > .bar > i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+/* Settings > Updates */
+#updatesCard .qnote > div { display: grid; gap: 10px; min-width: 0; } #updatesCard .qnote p { margin: 0; }
+#updatesCard .updnotes { white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.5; margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: var(--r-inner); background: var(--field); color: var(--ink); }
+#updatesCard summary .chip { margin-left: 8px; }
+#todayStats > div { display: flex; flex-direction: column; gap: 2px; text-align: left; } #todayStats strong { font-size: 18px; font-weight: 600; color: var(--ink); } #todayStats span { font-size: 12px; color: var(--muted); }
+#extUpdates .qnote > div { display: grid; gap: 10px; min-width: 0; } #extUpdates .qnote p { margin: 0; } #extUpdates summary .chip, #updatesCard summary .chip { margin-left: 8px; }
+#extUpdates .updnotes { white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.5; margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: var(--r-inner); background: var(--field); color: var(--ink); }
+/* Get started and Recorded today inside the popup / phone Today (whose text is centred) */
+.popup .card.rich, .popup .card.rich p { text-align: left; } .popup .card.rich .card-head { justify-content: flex-start; } .popup .card.rich .chip.end { margin-left: auto; }
+.popup #gsCard, .popup #phToday { width: 100%; box-sizing: border-box; }
+.qabout ol.steps { padding-left: 18px; margin: 6px 0 0; display: grid; gap: 8px; }
+#euInstalled, #euLatest, #euChecked, #updInstalled, #updLatest, #updChecked { font-size: 16px; overflow-wrap: anywhere; }

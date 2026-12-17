@@ -6,6 +6,7 @@ name: android
 on:
   push:
     branches: [main]
+    tags: ['v*'] # a version tag also attaches the APK to that GitHub Release, where the phone app checks for updates
     paths:
       - 'packages/android/**'
       - 'packages/extension/**'
@@ -17,7 +18,7 @@ on:
 permissions:
   contents: write # to publish the APK to the apk branch
 concurrency:
-  group: android
+  group: android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   apk:
@@ -34,6 +35,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Work out the version (a tag build is the release version; others are marked as builds of it)
+        run: |
+          base=$(node -p "require('./packages/android/package.json').version")
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$base-build.${{ github.run_number }}"; fi
+          echo "FOCUS_VERSION_NAME=$v" >> "$GITHUB_ENV"; echo "Version: $v"
       - name: Test the phone layer and the shared logic
         run: |
           npm test -w @focus/core
@@ -59,7 +65,6 @@ jobs:
           FOCUS_KEYSTORE_FILE: ${{ steps.key.outputs.present == 'true' && format('{0}/focus-release.p12', runner.temp) || '' }}
           FOCUS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           FOCUS_VERSION_CODE: ${{ github.run_number }}
-          FOCUS_VERSION_NAME: 0.1.${{ github.run_number }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
@@ -74,7 +79,7 @@ jobs:
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK" | grep -i "SHA-256"
-          cp "$APK" "$RUNNER_TEMP/Focus-0.1.${{ github.run_number }}.apk"
+          cp "$APK" "$RUNNER_TEMP/Focus-$FOCUS_VERSION_NAME.apk"
       - name: Remove the key file
         if: always()
         run: rm -f "$RUNNER_TEMP/focus-release.p12"
@@ -85,6 +90,15 @@ jobs:
           name: focus-android
           path: ${{ runner.temp }}/Focus-*.apk
           if-no-files-found: error
+      - name: Attach the APK to the GitHub Release (version tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          for i in 1 2 3 4 5 6; do gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Focus $GITHUB_REF_NAME" --notes "See CHANGELOG.md for what changed." && break; sleep 20; done
+          sha256sum Focus-*.apk > "Focus-$FOCUS_VERSION_NAME.apk.sha256"
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" Focus-*.apk "Focus-$FOCUS_VERSION_NAME.apk.sha256" --clobber
       - name: Publish the APK to the apk branch
         run: |
           cd "$RUNNER_TEMP" && rm -rf apkpub && mkdir apkpub && cd apkpub

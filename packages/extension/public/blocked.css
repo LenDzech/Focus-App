@@ -6,10 +6,14 @@ main { background: var(--surface); border: 1px solid var(--edge); border-radius:
 .gbrand .glogo { width: 22px; height: 22px; aspect-ratio: 1; object-fit: contain; flex: none; display: block; } /* the extension logo, at its square proportions */
 h1 { margin: 0 0 var(--s2); font-size: 26px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
 #lead { font-size: 14px; margin-bottom: var(--s3); }
-.chips { margin: var(--s1) 0 var(--s4); } .chip.on { background: var(--warn-bg); color: var(--warn-fg); }
+.chips { margin: var(--s1) 0 var(--s3); display: flex; flex-wrap: wrap; gap: 6px; } .chip.on { background: var(--warn-bg); color: var(--warn-fg); }
 .count { font-size: 44px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: var(--s2) 0 var(--s3); } .count.ok { color: var(--ok-fg); }
 #routes { list-style: none; padding: 0; margin: var(--s4) 0 0; display: flex; flex-direction: column; gap: var(--s2); }
-#routes li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--surface-2); border: 1px solid var(--edge); border-radius: var(--r-inner); font-weight: 700; font-size: 14px; }
+#routes li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--field); border: 1px solid var(--edge); border-radius: var(--r-inner); font-size: 14px; }
+#routes .rtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } #routes .rtxt b { font-weight: 600; color: var(--ink); } #routes .rtxt small { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+#routes li > .btn { flex: none; } #routes li > .badge { flex: none; }
+@media (max-width: 560px) { #routes li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; } #routes li > .btn { grid-column: 2; justify-self: start; } }
+.qhr { height: 1px; background: var(--edge); margin: 0 0 var(--s3); }
 .btn[aria-disabled="true"] { background: transparent; color: var(--ink2); border: 1px dashed var(--field-edge); box-shadow: none; opacity: 1; }
 #msg:empty { display: none; } #msg { margin-top: var(--s3); }
 footer { margin-top: var(--s5); font-size: 12.5px; color: var(--ink2); }

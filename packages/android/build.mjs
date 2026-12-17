@@ -10,10 +10,13 @@ execSync('node build.mjs', { cwd: X, stdio: 'inherit' });
 const D = path.join(X, 'dist');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
-const copied = ['styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
+const copied = ['getstarted.js', 'extrich.js', 'styles.css', 'appearance.js', 'common.js', 'sites.js', 'quiz.js', 'schedule.js', 'insights.js', 'sounds.js', 'soundSettings.js', 'app.js', 'popup.js', 'popup.css', 'icon128.png'];
 for (const f of copied) fs.copyFileSync(path.join(D, f), path.join(out, f));
 fs.cpSync(path.join(D, 'fonts'), path.join(out, 'fonts'), { recursive: true });
 for (const f of ['nav.js', 'android.css', 'pair.js', 'notify.js', 'apps.js', 'gate.js', 'practice.js', 'phoneSound.js']) fs.copyFileSync(path.join(here, 'web', f), path.join(out, f));
+// The version Settings > Updates compares with the latest release (CI sets FOCUS_VERSION_NAME; a local build is marked as one)
+const version = process.env.FOCUS_VERSION_NAME || `${JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version}-local`;
+fs.writeFileSync(path.join(out, 'version.js'), `window.FOCUS_VERSION = ${JSON.stringify(version)};\n`);
 await build({ entryPoints: [path.join(here, 'src', 'backend.ts')], bundle: true, format: 'iife', target: 'chrome120', outfile: path.join(out, 'backend.js'), logLevel: 'warning' });
 
 /** Replaces each `from` exactly as often as `n` says (default: at least once; null: any number), so a change upstream fails the build instead of slipping through. */
@@ -45,14 +48,16 @@ const NOTIFY_UI = `<details class="card setsec" id="notifyCard"><summary class="
  <p class="muted" id="ntMsg" role="status"></p></div></details>
    `;
 // Sites tab: turning the gate on, and the apps to gate (web/apps.js)
-const BLOCK_UI = `<div class="card" id="blockSetup"><div class="card-head"><h2>Blocking on this phone</h2></div>
- <p><span class="chip" id="blockState">Checking…</span></p>
- <div id="blockSteps" hidden><ol class="steps">
+const BLOCK_UI = `<div class="card rich" id="blockSetup"><svg class="qart" viewBox="0 0 190 120" aria-hidden="true"><ellipse class="qa-bg" cx="118" cy="66" rx="74" ry="46"/><rect class="qa-sheet" x="82" y="12" width="52" height="92" rx="11"/><rect class="qa-line" x="92" y="28" width="32" height="6" rx="3"/><rect class="qa-line" x="92" y="42" width="24" height="6" rx="3"/><rect class="qa-line" x="92" y="56" width="30" height="6" rx="3"/><path class="qa-tick" d="M102 94h12"/><circle class="qa-lock" cx="158" cy="84" r="17"/><path class="qa-tick qa-white" d="M158 74l-8 3v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9v-5z"/><path class="qa-tick" d="M172 22l8-6M176 34h9"/></svg><div class="card-head"><span class="badge orange" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><h2>Blocking on this phone</h2></div>
+ <div class="chips"><span class="chip" id="blockState">Checking…</span><span class="chip warn" id="blockNeed" hidden>Needs Accessibility permission</span></div><div class="qhr"></div>
+ <p id="blockText" class="muted"></p>
+ <div id="blockSteps" hidden><div class="qcall qabout"><button class="qinfo" type="button" aria-expanded="false" aria-controls="blockHow" aria-label="How to turn it on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button><span class="qdiv"></span><div><span class="qabout-t">How to turn it on</span><div id="blockHow" hidden><ol class="steps">
   <li>Tap <strong>Open accessibility settings</strong>, then <strong>Downloaded apps</strong> (or Installed apps) &gt; <strong>Focus site and app gate</strong>, and turn it on.</li>
-  <li>If Android says the setting is unavailable: tap <strong>Open app info</strong>, then the <strong>⋮</strong> menu &gt; <strong>Allow restricted settings</strong>, confirm, and do step 1 again. (Android asks this of apps installed outside a store. It cannot be done during a phone call.)</li></ol>
-  <div class="form"><button class="btn primary" id="blockOpen" type="button">Open accessibility settings</button><button class="btn" id="blockInfo" type="button">Open app info</button></div></div>
- <p class="muted">The gate looks only at whether one of your chosen apps opens and at the address bar of Chrome and Brave. When something on your lists is blocked it opens its gate here, where a quiz unlocks it as on your computer. It keeps nothing and sends nothing. You can turn it off in Android settings at any time.</p></div>
-<div class="card" id="appsCard"><div class="card-head"><h2>Apps on this phone</h2></div>
+  <li>If Android says the setting is unavailable: tap <strong>Open app info</strong>, then the <strong>⋮</strong> menu &gt; <strong>Allow restricted settings</strong>, confirm, and do step 1 again. (Android asks this of apps installed outside a store. It cannot be done during a phone call.)</li></ol></div></div></div>
+  <div class="form"><button class="btn primary" id="blockOpen" type="button">Open accessibility settings</button><button class="btn" id="blockInfo" type="button">Open app info</button></div>
+ <div class="qcall"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span class="qdiv"></span><p>The gate looks only at whether one of your chosen apps opens and at the address bar of Chrome and Brave. When something on your lists is blocked it opens its gate here, where a quiz unlocks it as on your computer. It keeps nothing and sends nothing. You can turn it off in Android settings at any time.</p></div></div>
+<div class="card rich" id="appsCard"><div class="card-head"><span class="badge indigo" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><h2>Apps on this phone</h2></div>
+ <div class="chips"><span class="chip" id="appsCount"></span></div><div class="qhr"></div>
  <ul class="list" id="appList" aria-label="Gated apps"></ul>
  <div class="form"><button class="btn" id="appAdd" type="button">Add apps</button></div>
  <p class="muted">Apps are gated on this phone only. Unlocks, breaks and the emergency bypass apply to them as to sites, and a gated app can be removed only while it is unlocked.</p>
@@ -73,7 +78,7 @@ const page = (src, dest, extra) => {
   t = swap(t, src, [
     ['<html lang="en" data-surface="extension">', '<html lang="en" data-surface="extension" class="android">', 1],
     ['<link rel="stylesheet" href="styles.css" />', '<link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="android.css" />', 1],
-    ['<script src="common.js"></script>', '<script src="backend.js"></script><script src="common.js"></script>', 1],
+    ['<script src="common.js"></script>', '<script src="version.js"></script><script src="backend.js"></script><script src="common.js"></script>', 1],
     ...extra]);
   t = t.replace(/<script src="pip\.js"><\/script>/g, ''); // no in-page countdown on the phone
   t = t.replace('</body>', (dest === 'app.html' ? '<script src="pair.js"></script><script src="notify.js"></script><script src="apps.js"></script><script src="practice.js"></script><script src="phoneSound.js"></script>' : '') + '<script src="nav.js"></script></body>');
@@ -86,7 +91,7 @@ page('app.html', 'app.html', [
   ['This extension works on its own. If you also run the Focus desktop app, the two share your sites, questions, unlocks and cooldown automatically. A cooldown or unlock earned in one place applies in the other.',
    'This phone works on its own. Paired with the Focus desktop app on your Wi-Fi, the two share your sites, questions, unlocks, cooldowns and timer settings whenever both are open on the same network, encrypted between them. Nothing goes through the internet.</p>' + PAIR_UI + '<p hidden>', 1],
   ['<section id="view-sites" role="tabpanel"', '<section id="view-sites" role="tabpanel" data-phone-note="1"', 1],
-  ['<details class="card setsec" id="schedCard">', NOTIFY_UI + '<details class="card setsec" id="schedCard">', 1],
+  ['<details class="card setsec rich" id="schedCard">', NOTIFY_UI + '<details class="card setsec rich" id="schedCard">', 1],
   ['<section id="view-insights" role="tabpanel" class="insights" hidden>', '<section id="view-insights" role="tabpanel" class="insights" hidden>' + PRACTICE_UI, 1],
   ...PHONE]);
 // the Sites tab: blocking setup and the phone's apps, above the synced sites list

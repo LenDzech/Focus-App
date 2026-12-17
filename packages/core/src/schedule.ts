@@ -19,3 +19,11 @@ export function validateSchedule(x: any): Schedule {
   const ms = Number(x.durationMs); if (!(ms >= 25 * 60_000 && ms <= 180 * 60_000)) throw new Error('Duration must be 25-180 minutes');
   return { id: String(x.id ?? ''), days, start: x.start, durationMs: ms, enabled: x.enabled !== false };
 }
+/** The next time a schedule starts, from now on (today later, or a following day within a week): its start and length, or null. */
+export function nextSchedule(list: Schedule[], now: number, tz?: string): { dayOffset: number; start: string; durationMs: number } | null {
+  const { weekday, minutes } = localParts(now, tz); let best: { dayOffset: number; start: string; durationMs: number } | null = null;
+  for (const s of list) { if (!s.enabled) continue;
+    for (let off = 0; off < 8; off++) { const wd = (weekday + off) % 7; if (!s.days.includes(wd) || (off === 0 && toMinutes(s.start) <= minutes)) continue;
+      if (!best || off < best.dayOffset || (off === best.dayOffset && s.start < best.start)) best = { dayOffset: off, start: s.start, durationMs: s.durationMs }; break; } }
+  return best;
+}

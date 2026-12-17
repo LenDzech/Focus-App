@@ -1,5 +1,6 @@
 # Tests on Windows and Ubuntu for every push and pull request, and builds the installers.
-# Changes only to the Android app skip it (android.yml builds those). Pushing a version tag such as v0.1.0 also publishes them as a draft GitHub Release to review and publish.
+# Changes only to the Android app skip it (android.yml builds those). Pushing a version tag such as v0.2.0 publishes them as a GitHub
+# Release with SHA256SUMS.txt and the notes from CHANGELOG.md; the desktop apps update from it (android.yml adds the APK).
 name: build
 on:
   push:
@@ -51,9 +52,19 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Create a draft release with the installers
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Publish the release with checksums and the notes from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=$(find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'focus-extension-*.zip' \) | sort -u)
-          gh release create "$GITHUB_REF_NAME" $files --draft --title "Focus $GITHUB_REF_NAME" --notes "See CHANGELOG.md for what changed."
+          set -e
+          mkdir -p pub && find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'focus-extension-*.zip' \) -exec cp {} pub/ \;
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '/^## /{ if (p) exit; if (index($0, v)) { p=1; next } } p' src/CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md for what changed." > notes.md
+          (cd pub && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Focus $GITHUB_REF_NAME" --notes-file notes.md || true
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --title "Focus $GITHUB_REF_NAME" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" pub/* --clobber

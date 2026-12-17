@@ -5,6 +5,7 @@ $('schAdd').addEventListener('click', async () => {
   const r = await api.action('scheduleSave', { days, start: $('schTime').value, durationMs: $('schMin').value * 60000 }); $('schErr').textContent = r.ok ? '' : r.error;
 });
 window.renderSchedule = function (s) {
+  const ch = $('schChips'), on = s.schedules.filter(x => x.enabled).length; if (ch && changed(ch, String(s.schedules.length) + '/' + on)) { const c = document.createElement('span'); c.className = 'chip' + (on ? ' ok' : ''); c.textContent = !s.schedules.length ? 'No schedules yet' : `${on} of ${s.schedules.length} on`; ch.replaceChildren(c); }
   const ul = $('schList'); if (!changed(ul, JSON.stringify(s.schedules))) return; ul.replaceChildren();
   if (!s.schedules.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'No schedules yet.'; ul.append(li); }
   s.schedules.forEach(x => {

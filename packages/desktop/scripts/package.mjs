@@ -17,7 +17,7 @@ run(`npm install --omit=dev --no-audit --no-fund${crossWin ? ' --os=win32 --cpu=
 // Building for Windows elsewhere: drop native libraries for the build machine's system, which npm also installs and Windows can't use.
 if (crossWin) { const nr = path.join(stage, 'node_modules', '@napi-rs'); if (fs.existsSync(nr)) for (const d of fs.readdirSync(nr)) if (/^canvas-(linux|darwin|android|freebsd)/.test(d)) fs.rmSync(path.join(nr, d), { recursive: true, force: true }); }
 const config = {
-  appId: 'com.focusapp.desktop', publish: null, /* no auto-update: the app never calls home */ productName: 'Focus', electronVersion, directories: { app: stage, output: out, buildResources: path.join(stage, 'build') },
+  appId: 'com.focusapp.desktop', publish: null, /* updates come from GitHub Releases via src/updater.ts (asset names and SHA256SUMS.txt), not electron-updater */ productName: 'Focus', electronVersion, directories: { app: stage, output: out, buildResources: path.join(stage, 'build') },
   files: ['dist/**', 'renderer/**', 'package.json', '!**/*.map', '!**/{test,tests,__tests__,docs,example,examples}/**'],
   // No app archive: the text-recognition worker, its WebAssembly and language data, and the PDF reader load files from disk in
   // background threads, so the packaged app keeps the same plain folder layout that was tested.

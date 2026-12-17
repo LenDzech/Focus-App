@@ -3,8 +3,9 @@ import { type GateData, type FocusSettings } from './gateCore';
 import { type Outcome, focusActiveAt, pause, remainingMs, resume, rewind, settle, startTimer, idleTimer, validateFocusDuration } from './timer';
 import { isBreakActive, onSessionEnd, startBreak } from './breaks';
 import { AUTO_LATE_MS, type SoundSettings, currentPhase, nextAutoTransition, soundOf, validateSound } from './pomodoro';
-import { SCHEDULE_GRACE_MIN, dueSchedules, localParts, validateSchedule } from './schedule';
-import { dayKey } from './history';
+import { SCHEDULE_GRACE_MIN, dueSchedules, localParts, nextSchedule, validateSchedule } from './schedule';
+import { activeDays, dayKey, streaks } from './history';
+import { REMINDER_GOAL_MS } from './reminders';
 import { addNewAchievements, achievementInfo } from './achievements';
 import { recentCheers } from './cheers';
 import { buildInsights } from './analytics';
@@ -95,7 +96,8 @@ export class FocusCore {
     return { timer: d.timer, remainingMs: remainingMs(d.timer, now), focusActive: this.active, breakOffer: d.breakOffer, breakRemainingMs: d.activeBreak.until ? Math.max(0, d.activeBreak.until - now) : d.activeBreak.pausedMs ?? 0,
       breakTotalMs: d.activeBreak.lengthMs ?? 0, breakPaused: d.activeBreak.until === null && (d.activeBreak.pausedMs ?? null) !== null, breakAuto: !!d.activeBreak.auto, autoPomodoro: !!d.focusSettings.autoPomodoro,
       phase: currentPhase(d, now), nextAuto: nextAutoTransition(d, now), sound: soundOf(d.focusSettings),
-      sessionsToday: this.sessionsToday(), focusSettings: d.focusSettings, schedules: d.schedules, newAchievements: Object.entries(d.achievements ?? {}).filter(([, a]) => !a.seen).map(([id]) => ({ id, ...achievementInfo(id) })), cheers: recentCheers(d, this.now, this.env.tz), schedulePromptAt: this.schedulePromptAt,
+      sessionsToday: this.sessionsToday(), streakDays: streaks(activeDays(d.sessions, this.env.tz), dayKey(now, this.env.tz)).current, goalMs: REMINDER_GOAL_MS, nextSchedule: nextSchedule(d.schedules, now, this.env.tz),
+      focusSettings: d.focusSettings, schedules: d.schedules, newAchievements: Object.entries(d.achievements ?? {}).filter(([, a]) => !a.seen).map(([id]) => ({ id, ...achievementInfo(id) })), cheers: recentCheers(d, this.now, this.env.tz), schedulePromptAt: this.schedulePromptAt,
       schedulePrompt: d.schedulePrompt ? { durationMs: d.schedulePrompt.durationMs, remainingMs: Math.max(0, d.schedulePrompt.expiresAt - now) } : null };
   }
 }

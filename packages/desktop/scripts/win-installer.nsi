@@ -81,6 +81,12 @@ Section "Focus" SecMain
   WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" "$0"
 SectionEnd
 
+; A silent install (/S) is an update started from Focus itself (Settings > Updates): start Focus again when it finishes.
+Function .onInstSuccess
+  IfSilent 0 +2
+  Exec '"$INSTDIR\${EXE}"'
+FunctionEnd
+
 Section "Uninstall"
   !insertmacro CLOSE_FOCUS "un."
   Delete "$SMPROGRAMS\Focus.lnk"

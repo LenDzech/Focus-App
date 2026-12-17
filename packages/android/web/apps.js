@@ -5,11 +5,12 @@
   const msg = (t, err) => { $('appsMsg').textContent = t || ''; $('appsMsg').className = err ? 'err' : 'muted'; };
   async function status() {
     const st = await B.status(); const on = !!st.enabled;
-    $('blockState').textContent = st.unavailable ? 'Not available here.' : on ? (st.running ? 'On: blocked sites and apps open their gate.' : 'Turned on; starting…') : 'Off: nothing is blocked on this phone yet.';
-    $('blockState').className = 'chip' + (on ? ' ok' : ''); $('blockSteps').hidden = on;
+    $('blockState').textContent = st.unavailable ? 'Not available here' : on ? (st.running ? 'On' : 'Starting…') : 'Off'; $('blockState').className = 'chip' + (on ? ' ok' : ' warn');
+    $('blockNeed').hidden = on || !!st.unavailable; $('blockSteps').hidden = on;
+    $('blockText').textContent = st.unavailable ? 'Blocking is not available on this device.' : on ? (st.running ? 'Blocked sites and apps open their gate here.' : 'Turned on; starting…') : 'Nothing is blocked on this phone yet. Turn on the Focus gate in Android settings.';
   }
   function renderList() {
-    const list = $('appList'), apps = B.apps(); list.replaceChildren();
+    const list = $('appList'), apps = B.apps(); list.replaceChildren(); $('appsCount').textContent = `${apps.length} app${apps.length === 1 ? '' : 's'} gated`;
     if (!apps.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'No apps yet. Add the social media apps you want to gate.'; list.append(li); }
     for (const a of apps) { const li = document.createElement('li'), n = document.createElement('strong'), b = document.createElement('button');
       n.textContent = a.label; b.className = 'btn sm'; b.type = 'button'; b.textContent = 'Remove'; b.setAttribute('aria-label', `Remove ${a.label}`);
