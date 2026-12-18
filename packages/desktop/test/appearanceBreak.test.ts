@@ -53,10 +53,10 @@ describe('floating timer markup', () => {
   const html = fs.readFileSync(path.join(R, 'widget.html'), 'utf8'), css = fs.readFileSync(path.join(R, 'styles.css'), 'utf8');
   it('uses the extension logo file itself, byte for byte, at square proportions', () => {
     expect(fs.readFileSync(path.join(R, 'extension-logo.png')).equals(fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'public', 'icon128.png')))).toBe(true);
-    expect(html).toMatch(/<img class="wlogo" src="extension-logo.png" width="18" height="18"/); expect(html).toMatch(/img-src 'self'/);
+    expect(html).toMatch(/<img class="wlogo" src="extension-logo.png" width="20" height="20"/); expect(html).toMatch(/img-src 'self'/);
   });
   it('the break label and countdown sit inside the dial well, and break buttons share the controls row so the dial keeps its size', () => {
-    expect(html).toMatch(/<div class="wdialwell"><div class="wtime" id="wtime"[^>]*>[^<]*<\/div><span class="wdlabel" id="wdlabel" hidden>Break<\/span><\/div>/);
+    expect(html).toMatch(/<div class="wdialwell"><div class="wtime" id="wtime"[^>]*>[^<]*<\/div><span class="wdlabel" id="wdlabel">Focus time<\/span><\/div>/);
     expect(html).toMatch(/<div class="wfoot"><div class="wbreak" id="wbreak"/); expect(css).toMatch(/\.widget\.onbreak \.wfoot \{ display: flex;/);
     expect(css).toMatch(/\.widget \.wdialwell \{ display: flex; flex-direction: column; align-items: center; justify-content: center;/);
   });

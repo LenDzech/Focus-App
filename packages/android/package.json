@@ -1,6 +1,6 @@
 {
  "name": "@focus/android",
- "version": "0.2.3",
+ "version": "0.2.4",
  "private": true,
  "description": "Focus for Android: the extension's screens and logic in a Capacitor app, with native parts for storage, notifications and (later) blocking.",
  "scripts": {

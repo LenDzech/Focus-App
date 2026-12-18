@@ -740,3 +740,39 @@ a.chip.chiplink { text-decoration: none; cursor: pointer; } a.chip.chiplink:hove
 .chip .okmark { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
 .okmark path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: okdraw .45s .1s ease-out forwards; } @keyframes okdraw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .okmark path { animation: none; stroke-dashoffset: 0; } }
+/* ================= floating widget, expanded: Soft UI panel ================= */
+.widget.wx { border-radius: 26px; padding: 14px 16px 16px; gap: 6px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; container-type: inline-size;
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 92%, var(--canvas)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 2px 8px rgba(20, 22, 40, .08); }
+:root[data-mode="dark"] .widget.wx { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 8px rgba(0, 0, 0, .4); }
+.wx .drag { min-height: 36px; font-size: 13px; }
+.wx .wbrand { gap: 10px; } .wx #wstatus { font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx .wlogobox { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.wx .wtools { gap: 8px; } .wx .wicon { width: 34px; height: 34px; box-shadow: 0 2px 6px rgba(20, 22, 40, .08); }
+:root[data-mode="dark"] .wx .wicon { box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.wx .wmain { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 0; }
+.wx .wdial { height: 100%; max-height: 170px; }
+.wx .wdialface { background: none; box-shadow: none; border: 0; }
+.wx .wdialring { inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wx .wdialglow { stroke: url(#dialGrad); stroke-linecap: round; opacity: .35; transition: stroke-dashoffset .5s ease; }
+.wx .wknob { fill: #FFFFFF; stroke: var(--edge); stroke-width: 1; transition: cx .5s ease, cy .5s ease; filter: drop-shadow(0 1px 2px rgba(20, 22, 40, .25)); }
+.wx .wdialwell { inset: 15%; background: var(--surface); box-shadow: inset 0 2px 6px rgba(20, 22, 40, .08), 0 0 0 1px var(--edge); }
+:root[data-mode="dark"] .wx .wdialwell { box-shadow: inset 0 2px 8px rgba(0, 0, 0, .45), 0 0 0 1px var(--edge); }
+.wx .wdlabel { font-size: clamp(8px, 7.5cqh, 12px); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink2); margin-top: 2px; } .wx .wdlabel.brk { color: var(--ok-fg); font-weight: 700; }
+.wx .wmsg { display: grid; justify-items: center; text-align: center; gap: 3px; min-width: 0; }
+.wx .wtod { display: grid; place-items: center; height: 58px; } .wx .wtod svg { transform: scale(1.35); }
+.wx .wmain .wtag { text-align: center; font-size: 18px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; -webkit-line-clamp: 2; }
+.wx .wsub { margin: 0; font-size: 13.5px; color: var(--ink2); }
+.wx .btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.wx .btns .btn[hidden] { display: none; }
+.wx .btns .btn { min-height: 44px; border-radius: 999px; font-size: 14.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px;
+  box-shadow: 0 2px 8px rgba(20, 22, 40, .07), inset 0 1px 0 rgba(255, 255, 255, .7); }
+:root[data-mode="dark"] .wx .btns .btn { box-shadow: 0 2px 8px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .05); }
+.wx .btns .btn.wstopbtn { color: var(--bad-fg); border-color: color-mix(in srgb, var(--bad-fg) 35%, transparent); background: color-mix(in srgb, var(--bad-bg) 70%, var(--surface)); }
+.wx .btns .btn svg { flex: none; }
+.widget.wx.onbreak .wfoot { display: flex; gap: 10px; align-items: center; } .widget.wx.onbreak .wbreak { display: contents; } .widget.wx.onbreak #wbbtns { display: contents; }
+.widget.wx.onbreak #wbbtns .btn { flex: 1; min-height: 44px; border-radius: 999px; font-size: 14.5px; font-weight: 600; } .widget.wx.onbreak .btns { flex: 1; } .widget.wx.onbreak .btns:not(:has(.btn:not([hidden]))) { display: none; }
+/* narrow: the picture and greeting go first, then button labels */
+@container (max-width: 380px) { .wx .wmsg { display: none; } .wx .wmain { grid-template-columns: 1fr; justify-items: center; } }
+@container (max-width: 300px) { .wx .btns .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .wx #wstatus { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .wx .wdialglow, .wx .wknob { transition: none; } }

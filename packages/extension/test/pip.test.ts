@@ -31,7 +31,7 @@ describe('countdown overlay rules (pip.ts)', () => {
   });
   it('stays on screen when the window shrinks, without forgetting where it was', () => {
     const p = P.pipReduce(P.pipReduce(P.defaultPipPrefs(), { type: 'pos', x: 1200, y: 700 }), { type: 'mode', mode: 'expanded' });
-    expect(P.pipPlace(p, 800, 500)).toEqual({ x: 800 - 264 - 4, y: 500 - 176 - 4, w: 264, h: 176 }); expect(p.pos).toEqual({ x: 1200, y: 700 });
+    expect(P.pipPlace(p, 800, 500)).toEqual({ x: 800 - P.PIP_EXPANDED_DEFAULT.w - 4, y: 500 - P.PIP_EXPANDED_DEFAULT.h - 4, ...{ w: P.PIP_EXPANDED_DEFAULT.w, h: P.PIP_EXPANDED_DEFAULT.h } }); expect(p.pos).toEqual({ x: 1200, y: 700 });
     expect(P.pipPlace(P.defaultPipPrefs(), 1280, 800)).toEqual({ x: 1280 - 216 - 16, y: 800 - 56 - 16, w: 216, h: 56 }); // default: bottom right
   });
   it('ends with the session: paused still shows, a passed deadline does not', () => {
@@ -85,5 +85,13 @@ describe('countdown overlay in the extension (background worker)', () => {
     a.clock.t += 5 * C.MIN; const b = await boot(fake(a.f.local), a.clock); expect((await popup(b.bg, 'state')).pip.visible).toBe(true); expect(b.f.local.pip.pos).toEqual({ x: 12, y: 34 });
     await page(b.bg, { type: 'pip', op: 'hide' }); const c = await boot(fake(b.f.local), b.clock); expect((await popup(c.bg, 'state')).pip.visible).toBe(false);
     c.clock.t += 30 * C.MIN; const d = await boot(fake(c.f.local), c.clock); expect(d.f.local.pipTimer.status).toBe('idle'); // the session ended while the browser was closed
+  });
+});
+
+import { dayPart, DAY_GREETING } from '../src/pip';
+describe('expanded timer: part of the day', () => {
+  it('picks morning, afternoon, evening and night by the hour', () => {
+    expect([4, 5, 11, 12, 16, 17, 20, 21, 23, 0].map(dayPart)).toEqual(['night', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening', 'night', 'night', 'night']);
+    expect(DAY_GREETING.night).toBe('Working late. Go easy.');
   });
 });

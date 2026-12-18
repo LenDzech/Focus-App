@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
 import * as C from '@focus/core';
 import { Engine, type AppState } from '../src/engine'; import { FileStore, type Store } from '../src/store';
-import { clampBounds, miniBounds, WIDGET_MINI } from '../src/bounds'; import { detectCompat, fullCompat } from '../src/compat'; import { linuxDesktopEntry } from '../src/autostart';
+import { clampBounds, growOldWidget, miniBounds, WIDGET_DEFAULT, WIDGET_MINI } from '../src/bounds'; import { detectCompat, fullCompat } from '../src/compat'; import { linuxDesktopEntry } from '../src/autostart';
 
 const t0 = Date.UTC(2026, 10, 25, 12);
 const mem = (): Store<AppState> & { data: string | null } => ({ data: null, load() { return this.data ? JSON.parse(this.data) : null; }, save(s) { this.data = JSON.stringify(s); } });
@@ -71,12 +71,14 @@ describe('file store', () => {
 describe('platform helpers', () => {
   const d = [{ x: 0, y: 0, width: 1920, height: 1080 }];
   it('keeps the widget on screen, enforces min size, restores a good position', () => {
-    expect(clampBounds({ x: 100, y: 100, width: 300, height: 200 }, d)).toEqual({ x: 100, y: 100, width: 300, height: 200 });
-    expect(clampBounds({ x: 5000, y: 100, width: 300, height: 200 }, d)).toMatchObject({ x: 1920 - 300 - 24, y: 1080 - 200 - 24 });
-    expect(clampBounds({ x: 10, y: 10, width: 50, height: 50 }, d)).toMatchObject({ width: 240, height: 176 });
-    expect(clampBounds(null, d)).toMatchObject({ width: 300, height: 210 });
+    expect(clampBounds({ x: 100, y: 100, width: 300, height: 230 }, d)).toEqual({ x: 100, y: 100, width: 300, height: 230 });
+    expect(clampBounds({ x: 5000, y: 100, width: 300, height: 230 }, d)).toMatchObject({ x: 1920 - 300 - 24, y: 1080 - 230 - 24 });
+    expect(clampBounds({ x: 10, y: 10, width: 50, height: 50 }, d)).toMatchObject({ width: 260, height: 220 });
+    expect(clampBounds(null, d)).toMatchObject({ width: 460, height: 290 });
     // compact pill: fixed preset size, its own saved spot, else next to the expanded widget; never off-screen
     const ex = { x: 1500, y: 800, width: 300, height: 210 };
+    expect(growOldWidget({ x: 1500, y: 800, width: 300, height: 210 })).toEqual({ x: 1340, y: 720, ...WIDGET_DEFAULT }); // grown once, same bottom-right corner
+    expect(growOldWidget({ x: 10, y: 10, width: 520, height: 300 })).toEqual({ x: 10, y: 10, width: 520, height: 300 }); expect(growOldWidget(null)).toBeNull();
     expect(miniBounds(null, ex, d)).toEqual({ x: 1800 - WIDGET_MINI.width, y: 800, ...WIDGET_MINI });
     expect(miniBounds({ x: 40, y: 60 }, ex, d)).toEqual({ x: 40, y: 60, ...WIDGET_MINI });
     expect(miniBounds({ x: 9000, y: 60 }, ex, d)).toEqual({ x: 1920 - WIDGET_MINI.width - 24, y: 1080 - WIDGET_MINI.height - 24, ...WIDGET_MINI });

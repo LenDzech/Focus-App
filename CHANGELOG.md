@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-18
+
+### Changed
+- The expanded floating timer (desktop) and the extension's expanded timer on pages have a new Soft UI look: the status with round collapse and hide buttons, a large dial with a glowing ring and a knob, a picture for the time of day (rising sun, sun, setting sun, moon) with a short line and a greeting, and wide Pause, Rewind and Stop buttons (Stop in red). The compact timers are unchanged.
+- The expanded floating timer opens larger by default (460 × 290); a timer still at the old default size grows once. When made narrow, the picture and greeting hide first.
+
 ## [0.2.3] - 2026-12-17
 
 ### Removed

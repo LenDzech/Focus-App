@@ -5,7 +5,7 @@ import { ScreenCheckService } from './screenCheckService';
 import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
 import { StudyService, FileBlobs, emptyStudy, type SecretStore } from './study'; import { handleStudyAction } from './studyActions'; import { createOcr } from './ocr'; import { ChallengeService } from './challengeService'; import { PracticeService, emptyPractice } from './practiceService'; import { getActiveWindow, activeWindowSupport, stopActiveWindowWatcher } from './activeWindow';
 import * as http from 'node:http'; import { spawn } from 'node:child_process'; import { Updater, type Kind as UpdateKind } from './updater'; import { net, shell } from 'electron';
-import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, miniBounds, WIDGET_MIN, WIDGET_MINI } from './bounds';
+import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, growOldWidget, miniBounds, WIDGET_MIN, WIDGET_MINI } from './bounds';
 import { detectCompat, fullCompat } from './compat'; import { findPython, runCode } from './codeRunner'; import { startHostLink, type HostLink } from './hostLink'; import { startPhoneLink, type PhoneLink } from './phoneLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
 
 // Wayland: GNOME ignores always-on-top from native Wayland windows, so run through XWayland (to be verified on real Ubuntu).
@@ -59,6 +59,7 @@ function widgetBoundsFor(mode: WidgetMode) {
   return mode === 'mini' ? miniBounds(engine.s.settings.widgetMiniPos, expanded, displays) : expanded;
 }
 function toggleWidget() {
+  if (!engine.s.settings.widgetSoftUi) engine.updateSettings({ widgetSoftUi: true, widgetBounds: growOldWidget(engine.s.settings.widgetBounds) }); // the Soft UI panel needs more room
   if (widget && !widget.isDestroyed()) { widget.close(); return; }
   const mode = engine.s.settings.widgetMode, b = widgetBoundsFor(mode), min = mode === 'mini' ? WIDGET_MINI : WIDGET_MIN;
   // Transparent so the pill and the panel keep their rounded shapes; the page draws the surface.
@@ -562,7 +563,7 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
       W.backBounds = widget!.getBounds(); W.stillRunning = engine.snapshot().timer.status === 'running' && engine.snapshot().remainingMs <= before && before - engine.snapshot().remainingMs < 6000;
       await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-expanded.png'), img.toPNG()));
       const jsT = (code: string) => Promise.race([widget!.webContents.executeJavaScript(code), new Promise(r => setTimeout(() => r("timeout"), 8000))]);
-      W.dial = await jsT("(() => { const f = document.querySelector('.wdialface'), b = document.getElementById('wfbar'), r = f && f.getBoundingClientRect(); return { w: r && Math.round(r.width), h: r && Math.round(r.height), shadow: f && getComputedStyle(f).boxShadow !== 'none', offset: b && +b.getAttribute('stroke-dashoffset'), time: document.getElementById('wtime').textContent }; })()");
+      W.dial = await jsT("(() => { const f = document.querySelector('.wdialface'), b = document.getElementById('wfbar'), r = f && f.getBoundingClientRect(), well = document.querySelector('.wdialwell'); return { w: r && Math.round(r.width), h: r && Math.round(r.height), shadow: !!well && getComputedStyle(well).boxShadow !== 'none', offset: b && +b.getAttribute('stroke-dashoffset'), time: document.getElementById('wtime').textContent }; })()");
       W.axeExpanded = await jsT("axe.run(document,{resultTypes:['violations']}).then(r=>r.violations.map(v=>v.id))"); // axe is already loaded in this page (compact check)
       { // a break on every desktop timer surface: countdown and BREAK centred in the dial (same size as in Focus), the pill, the Today ring; break-ring colours; the logo
         const ringOf = `(() => { const c = r => ({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: Math.round(r.width) }); const f = document.querySelector('.wdialface'), t = document.getElementById('wtime'), l = document.getElementById('wdlabel'), m = document.querySelector('.wmini .wring'), mt = document.getElementById('wmtime');

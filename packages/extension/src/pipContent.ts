@@ -1,7 +1,7 @@
 // In-page countdown. Runs as a content script on web pages (and is included in the extension's own pages). It draws a small overlay
 // inside the page, in a closed shadow root so the page can neither restyle nor script it. It is not a window or a tab.
 // All state comes from chrome.storage (written by the background worker); the buttons send a few allowed commands back to it.
-import { type PipPrefs, type PipTabs, type PipTimer, prefsForTab, readTabs, PIP_EXPANDED_MAX, PIP_EXPANDED_MIN, PIP_MINI, defaultPipPrefs, fmtClock, pipPhase, pipPlace, pipTagline, pipTimerOf, pipVisible, readPrefs } from './pip';
+import { type DayPart, DAY_GREETING, dayPart, type PipPrefs, type PipTabs, type PipTimer, prefsForTab, readTabs, PIP_EXPANDED_MAX, PIP_EXPANDED_MIN, PIP_MINI, defaultPipPrefs, fmtClock, pipPhase, pipPlace, pipTagline, pipTimerOf, pipVisible, readPrefs } from './pip';
 
 (() => {
   const g = globalThis as any; if (g.__focusPip) return; g.__focusPip = true; // injected at most once per page
@@ -52,27 +52,55 @@ button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
 /* compact pill */
 .mini { width: ${PIP_MINI.w}px; height: ${PIP_MINI.h}px; border-radius: 999px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; }
 .mini .time { font-size: 19px; } .mini .handle { height: 44px; padding-right: 4px; }
-/* expanded panel (resizable from its bottom-right corner) */
-.full { border-radius: var(--r); padding: 12px 12px 12px 14px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; resize: both;
+/* expanded panel (Soft UI; resizable from its bottom-right corner) */
+.full { border-radius: 22px; padding: 13px 14px 14px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; overflow: hidden; resize: both; container-type: size;
+  background: linear-gradient(180deg, var(--surface), var(--surface-2)); box-shadow: inset 0 1px 0 rgba(255,255,255,.7), var(--shadow);
   min-width: ${PIP_EXPANDED_MIN.w}px; min-height: ${PIP_EXPANDED_MIN.h}px; max-width: min(${PIP_EXPANDED_MAX.w}px, calc(100vw - 8px)); max-height: min(${PIP_EXPANDED_MAX.h}px, calc(100vh - 8px)); }
-.full .top { display: flex; align-items: center; gap: 4px; } .full .time { font-size: clamp(24px, 9cqw, 40px); } .full .handle { padding: 2px 2px 2px 0; }
-.full { container-type: inline-size; }
-.tag { margin: 0; flex: 1; min-height: 0; font-style: italic; font-size: 13px; line-height: 1.4; color: var(--ink2); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.btns { display: flex; gap: 8px; align-items: center; }
-.btn { min-height: 36px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--edge); background: var(--surface-2); color: var(--ink); font-weight: 700; display: inline-grid; place-items: center; }
-.btn.primary { flex: 1; background: var(--accent); color: var(--on-accent); border-color: transparent; }
-.btn.sq { width: 40px; padding: 0; flex: none; }
-.btn:hover { filter: brightness(1.06); }
+.pip[data-mode="dark"] .full { box-shadow: inset 0 1px 0 rgba(255,255,255,.06), var(--shadow); }
+.full .top { display: flex; align-items: center; gap: 8px; } .full .handle { padding: 2px 2px 2px 0; }
+.logo { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--focus) 12%, var(--surface)); }
+.status { font-size: 16px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.full .icon { border-radius: 50%; border-color: var(--edge); background: var(--surface); color: var(--ink); box-shadow: 0 2px 6px rgba(20,22,40,.08); }
+.mid { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 0; }
+.dial { position: relative; height: min(100%, 130px); aspect-ratio: 1; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.dial .dt { stroke: var(--track); } .dial .db, .dial .dg { stroke-linecap: round; transition: stroke-dashoffset .4s; } .dial .dg { opacity: .35; }
+.dial .knob { fill: #FFFFFF; stroke: var(--edge); filter: drop-shadow(0 1px 2px rgba(20,22,40,.25)); }
+.well { position: absolute; inset: 15%; border-radius: 50%; display: grid; place-content: center; text-align: center; background: var(--surface); box-shadow: inset 0 2px 6px rgba(20,22,40,.08), 0 0 0 1px var(--edge); }
+.pip[data-mode="dark"] .well { box-shadow: inset 0 2px 8px rgba(0,0,0,.45), 0 0 0 1px var(--edge); }
+.full .time { font-size: clamp(18px, 11cqh, 28px); line-height: 1; } .dl { font-size: 11px; color: var(--ink2); margin-top: 3px; } .onbreak .dl { color: var(--bfg); font-weight: 700; }
+.msg { display: grid; justify-items: center; text-align: center; gap: 2px; min-width: 0; } .tod { display: grid; place-items: center; height: 44px; } .tod svg { transform: scale(1.1); }
+.tag { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sub { margin: 0; font-size: 12.5px; color: var(--ink2); }
+.btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } .btns [hidden] { display: none !important; }
+.btn { min-height: 38px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  box-shadow: 0 2px 8px rgba(20,22,40,.07), inset 0 1px 0 rgba(255,255,255,.7); }
+.pip[data-mode="dark"] .btn { box-shadow: 0 2px 8px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05); }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn.stop { color: #B42318; border-color: rgba(180,35,24,.35); background: #FDECEA; } .pip[data-mode="dark"] .btn.stop { color: #FDA29B; border-color: rgba(253,162,155,.35); background: #3A2326; }
+.btn:hover { filter: brightness(1.04); } .btn svg { flex: none; }
+@container (max-width: 330px) { .msg { display: none; } .mid { grid-template-columns: 1fr; justify-items: center; } }
+@container (max-width: 270px) { .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .ring .b { transition: none; } }`;
+@media (prefers-reduced-motion: reduce) { .ring .b, .dial .db, .dial .dg { transition: none; } }`;
   const I = {
     up: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>',
     down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
     x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     rewind: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     stop: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg>',
+    play: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>',
   };
   const ring = (size: number, id: string) => `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="${id}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" class="g1"/><stop offset="55%" class="g2"/><stop offset="100%" class="g3"/></linearGradient></defs><circle class="t" cx="20" cy="20" r="16" fill="none" stroke-width="5"/><circle class="b" cx="20" cy="20" r="16" fill="none" stroke="url(#${id})" stroke-width="5" stroke-dasharray="100.53" stroke-dashoffset="0"/></svg>`; // one gradient per ring: a gradient inside the hidden mode would not paint
+  // time-of-day pictures (warm colours, the same as the desktop floating timer)
+  const TOD: Record<DayPart, string> = {
+    morning: '<svg width="58" height="40" viewBox="0 0 58 40"><defs><linearGradient id="todM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDBA74"/><stop offset="1" stop-color="#FB923C"/></linearGradient></defs><path d="M13 30a16 16 0 0 1 32 0z" fill="url(#todM)"/><g stroke="#FDBA74" stroke-width="3" stroke-linecap="round"><path d="M29 4v5M11 12l3.5 3.5M47 12l-3.5 3.5M4 24h4M50 24h4"/></g><path d="M3 32h52" stroke="#A5B4FC" stroke-width="3" stroke-linecap="round"/><path d="M14 37h30" stroke="#C7D2FE" stroke-width="3" stroke-linecap="round"/></svg>',
+    afternoon: '<svg width="48" height="48" viewBox="0 0 48 48"><defs><radialGradient id="todA" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#FDE68A"/><stop offset="1" stop-color="#F59E0B"/></radialGradient></defs><circle cx="24" cy="24" r="10" fill="url(#todA)"/><g stroke="#FBBF24" stroke-width="3" stroke-linecap="round"><path d="M24 4v5M24 39v5M4 24h5M39 24h5M9.9 9.9l3.5 3.5M34.6 34.6l3.5 3.5M38.1 9.9l-3.5 3.5M13.4 34.6l-3.5 3.5"/></g></svg>',
+    evening: '<svg width="58" height="40" viewBox="0 0 58 40"><defs><linearGradient id="todE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F9A8D4"/><stop offset="1" stop-color="#F97316"/></linearGradient></defs><path d="M17 30a12 12 0 0 1 24 0z" fill="url(#todE)"/><path d="M3 32h52" stroke="#C084FC" stroke-width="3" stroke-linecap="round"/><path d="M12 37h34" stroke="#DDD6FE" stroke-width="3" stroke-linecap="round"/><g fill="#C4B5FD"><circle cx="9" cy="9" r="1.8"/><circle cx="48" cy="6" r="1.5"/></g></svg>',
+    night: '<svg width="48" height="48" viewBox="0 0 48 48"><defs><linearGradient id="todN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A5B4FC"/><stop offset="1" stop-color="#6366F1"/></linearGradient></defs><path d="M30 6a17 17 0 1 0 12 26A14 14 0 0 1 30 6z" fill="url(#todN)"/><g fill="#FDE68A"><path d="M38 9l1.3 2.7L42 13l-2.7 1.3L38 17l-1.3-2.7L34 13l2.7-1.3z"/><circle cx="44" cy="22" r="1.6"/></g></svg>',
+  };
+  const dial = `<div class="dial"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="pipDial" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" class="g1"/><stop offset="55%" class="g2"/><stop offset="100%" class="g3"/></linearGradient><filter id="pipGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter></defs><circle class="dt" cx="60" cy="60" r="50" fill="none" stroke-width="9"/><circle class="dg" id="dg" cx="60" cy="60" r="50" fill="none" stroke="url(#pipDial)" stroke-width="9" stroke-dasharray="314.16" filter="url(#pipGlow)"/><circle class="db" id="db" cx="60" cy="60" r="50" fill="none" stroke="url(#pipDial)" stroke-width="9" stroke-dasharray="314.16"/><circle class="knob" id="knob" cx="110" cy="60" r="5.5"/></svg><div class="well"><span class="time" id="ft" role="timer" aria-live="off">25:00</span><span class="dl" id="fdl">Focus time</span></div></div>`;
   const MOVE = 'Drag to move, or use the arrow keys';
   const HTML = `<style>${CSS}</style><div class="pip" role="region" aria-label="Focus timer">
   <div class="box mini" id="mini">
@@ -80,12 +108,12 @@ button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
     <button class="icon" id="expand" type="button" aria-label="Expand the timer" aria-expanded="false" title="Expand">${I.up}</button>
   </div>
   <div class="box full" id="full" hidden>
-    <div class="top"><div class="handle" id="fh" tabindex="0" role="group" aria-roledescription="movable timer" title="${MOVE}">${ring(28, 'pipGradF')}<span class="time" id="ft" role="timer" aria-live="off">25:00</span><span class="label" id="fl" aria-hidden="true">FOCUS</span></div>
+    <div class="top"><div class="handle" id="fh" tabindex="0" role="group" aria-roledescription="movable timer" title="${MOVE}"><span class="logo">${ring(20, 'pipGradF')}</span><span class="status" id="fl" aria-hidden="true">Focusing</span></div>
       <button class="icon" id="collapse" type="button" aria-label="Collapse to the compact timer" aria-expanded="true" title="Collapse">${I.down}</button>
       <button class="icon" id="close" type="button" aria-label="Hide the timer (it keeps running)" title="Hide (the timer keeps running)">${I.x}</button></div>
-    <p class="tag" id="tag"></p>
-    <div class="btns"><button class="btn primary" id="pause" type="button">Pause</button>
-      <button class="btn sq" id="rewind" type="button">${I.rewind}</button><button class="btn sq" id="stop" type="button" aria-label="Stop Focus Mode" title="Stop Focus Mode">${I.stop}</button><button class="btn" id="endbrk" type="button" hidden>End break</button></div>
+    <div class="mid">${dial}<div class="msg"><span class="tod" id="tod" aria-hidden="true"></span><p class="tag" id="tag"></p><p class="sub" id="sub"></p></div></div>
+    <div class="btns"><button class="btn" id="pause" type="button">${I.pause}<span>Pause</span></button>
+      <button class="btn" id="rewind" type="button">${I.rewind}<span>Rewind</span></button><button class="btn stop" id="stop" type="button" aria-label="Stop Focus Mode" title="Stop Focus Mode">${I.stop}<span>Stop</span></button><button class="btn" id="endbrk" type="button" hidden>End break</button></div>
   </div><div class="sr" id="sr" aria-live="polite"></div></div>`;
   const $ = (id: string) => root!.getElementById(id) as HTMLElement;
 
@@ -146,10 +174,12 @@ button { font: inherit; color: inherit; margin: 0; cursor: pointer; }
     const what = brk ? 'Break timer' : 'Focus timer', mins = Math.ceil(ms / 60000), label = `${what}: ${paused ? 'paused, ' : ''}${mins} minute${mins === 1 ? '' : 's'} left`;
     $('mh').setAttribute('aria-label', `${label}. ${MOVE}.`); $('fh').setAttribute('aria-label', `${label}. ${MOVE}.`);
     $('mini').classList.toggle('paused', paused); $('full').classList.toggle('paused', paused); $('mini').classList.toggle('onbreak', brk); $('full').classList.toggle('onbreak', brk);
-    $('ml').textContent = brk ? 'BREAK' : 'FOCUS'; $('fl').textContent = brk ? 'BREAK' : 'FOCUS';
+    $('ml').textContent = brk ? 'BREAK' : 'FOCUS'; $('fl').textContent = brk ? (paused ? 'Break paused' : 'Break') : paused ? 'Paused' : 'Focusing'; $('fdl').textContent = brk ? 'Break' : 'Focus time';
+    { const f = Math.min(1, ms / total), off = String(314.16 * (1 - f)), a = 2 * Math.PI * f; $('db').setAttribute('stroke-dashoffset', off); $('dg').setAttribute('stroke-dashoffset', off); $('knob').setAttribute('cx', String(60 + 50 * Math.cos(a))); $('knob').setAttribute('cy', String(60 + 50 * Math.sin(a))); }
+    { const part = dayPart(new Date().getHours()); if ($('tod').dataset.part !== part) { $('tod').dataset.part = part; $('tod').innerHTML = TOD[part]; $('sub').textContent = DAY_GREETING[part]; } }
     // during a break: Pause/Resume only for an automatic break (as in the app), and End break; Rewind and Stop belong to a session
     $('pause').hidden = brk && !timer.brk?.auto; $('rewind').hidden = brk; $('stop').hidden = brk; $('endbrk').hidden = !brk; $('endbrk').classList.toggle('primary', brk && !timer.brk?.auto);
-    $('pause').textContent = paused ? 'Resume' : 'Pause'; $('tag').textContent = pipTagline(timer, now);
+    if ($('pause').dataset.p !== String(paused)) { $('pause').dataset.p = String(paused); $('pause').innerHTML = paused ? `${I.play}<span>Resume</span>` : `${I.pause}<span>Pause</span>`; } $('pause').classList.toggle('primary', paused); $('tag').textContent = pipTagline(timer, now);
     const rw = Math.round(timer.rewindMs / 60000); $('rewind').setAttribute('aria-label', `Rewind: add back up to ${rw} minute${rw === 1 ? '' : 's'}`); $('rewind').title = `Rewind ${rw} min`;
   }
   function update(fromHere = false) {
