@@ -39,7 +39,7 @@ try {
   // 2. expand with one click on the chevron
   await site.mouse.click(b.x + b.width - 8 - 16, b.y + b.height / 2); await wait(500);
   b = await box(site); notes.expanded = b; await shot(site, 'expanded'); tree = await ax(site);
-  ok(b && Math.round(b.width) === 380 && Math.round(b.height) === 244, `expands to 380x244, got ${JSON.stringify(b)}`);
+  ok(b && Math.round(b.width) === 264 && Math.round(b.height) === 176, `expands to 264x176, got ${JSON.stringify(b)}`);
   for (const n of ['Pause', 'Rewind', 'Stop Focus Mode', 'Collapse to the compact timer', 'Hide the timer']) ok(tree.includes(n), `expanded panel has "${n}"`);
   ok(JSON.stringify(await store(sw, 'pipTimer')) === JSON.stringify(pt1), 'expanding did not touch the timer');
   // 3. drag it; both modes share the anchor
@@ -58,11 +58,11 @@ try {
   await site.focus('body'); let reached = false; for (let i = 0; i < 80 && !reached; i++) { await site.keyboard.press('Tab'); reached = await site.evaluate(() => document.activeElement?.localName === 'focus-timer-overlay'); }
   ok(reached, 'Tab reaches the timer'); const k0 = await box(site); await site.keyboard.press('ArrowLeft'); await site.keyboard.press('ArrowUp'); await wait(300); const k1 = await box(site);
   ok(Math.round(k0.x - k1.x) === 16 && Math.round(k0.y - k1.y) === 16, 'arrow keys move it');
-  await site.keyboard.press('Tab'); await site.keyboard.press('Enter'); await wait(500); ok(Math.round((await box(site)).width) === 380, 'Enter on the chevron expands');
+  await site.keyboard.press('Tab'); await site.keyboard.press('Enter'); await wait(500); ok(Math.round((await box(site)).width) === 264, 'Enter on the chevron expands');
   const focused = (await axNodes(site)).filter(n => n.focused).map(n => n.name); notes.focusAfterExpand = focused;
   ok(focused.some(n => /Collapse/.test(n)), 'focus moves to the collapse control after expanding');
   // 7. it follows navigation and other tabs
-  await site.goto(base + '/another-page'); await wait(900); const nav = await box(site); ok(nav && Math.round(nav.width) === 380 && Math.abs(nav.x - k1.x) < 2, 'same mode and place after navigating');
+  await site.goto(base + '/another-page'); await wait(900); const nav = await box(site); ok(nav && Math.round(nav.width) === 264 && Math.abs(nav.x - k1.x) < 2, 'same mode and place after navigating');
   const other = await ctx.newPage(); await other.goto(base + '/second-tab'); await wait(900); ok(!!(await box(other)), 'shown in other tabs too');
   { // side-by-side panes: moving and collapsing the countdown in one tab leaves the other tab's where it was
     const a0 = await site.bringToFront().then(() => box(site)); await other.bringToFront(); const o0 = await box(other);
@@ -82,7 +82,7 @@ try {
   ok(!(await box(site)), 'X hides it'); ok((await store(sw, 'pipTimer')).status === 'running', 'the timer keeps running after X');
   const p2 = await ctx.newPage(); await p2.goto(`chrome-extension://${id}/popup.html`); await wait(1300); ok(await p2.locator('#showTimer').isVisible(), 'the popup offers Show timer'); await shot(p2, 'popup-show-timer');
   await p2.click('#showTimer'); await wait(500); await p2.close(); await site.bringToFront(); await wait(700);
-  const back = await box(site); ok(back && Math.round(back.width) === 380 && Math.abs(back.x - ex.x) < 2 && Math.abs(back.y - ex.y) < 2, 'Show timer restores the same mode, size and place');
+  const back = await box(site); ok(back && Math.round(back.width) === 264 && Math.abs(back.x - ex.x) < 2 && Math.abs(back.y - ex.y) < 2, 'Show timer restores the same mode, size and place');
   // 11. browser restart: visible before -> visible after
   await ctx.close(); ctx = await launch(); sw = await workerOf(ctx); let page = await ctx.newPage(); await page.goto(base + '/after-restart'); await wait(1200);
   ok(!!(await box(page)), 'after a restart, it is back because it was visible'); await shot(page, 'after-restart');
@@ -102,7 +102,7 @@ try {
     await sw.evaluate(() => chrome.storage.local.get('pip').then(r => chrome.storage.local.set({ pip: { ...r.pip, mode: 'expanded' } }))); await wait(700); await shot(page, 'break-expanded'); t = await ax(page); // set in storage like the break itself (the worker did not start this break)
     notes.breakTree = t.split('\n').filter(x => /button/.test(x)); ok(/End break/.test(t) && /button:Pause/.test(t) && !/Stop Focus Mode/.test(t) && !/Rewind/.test(t), 'during an automatic break: Pause and End break, no Stop or Rewind');
     await sw.evaluate(() => chrome.storage.local.get('appearance').then(r => chrome.storage.local.set({ appearance: { ...r.appearance, breakRing: 'blend' } }))); await wait(500); await shot(page, 'break-expanded-blend');
-    await sw.evaluate(() => chrome.storage.local.set({ pip: { visibleFor: null, mode: 'mini', pos: null, size: { w: 380, h: 244 } }, pipTimer: { status: 'idle', endsAt: null, remainingMs: null, originalMs: 0, startedAt: null, rewindMs: 300000, brk: null } })); await wait(600);
+    await sw.evaluate(() => chrome.storage.local.set({ pip: { visibleFor: null, mode: 'mini', pos: null, size: { w: 264, h: 176 } }, pipTimer: { status: 'idle', endsAt: null, remainingMs: null, originalMs: 0, startedAt: null, rewindMs: 300000, brk: null } })); await wait(600);
     ok(!(await box(page)), 'the countdown goes when the break is over'); }
   // 13. pages the browser does not let extensions draw on
   const ntp = await ctx.newPage(); await ntp.goto('chrome://version'); notes.browserPageHasOverlay = !!(await ntp.locator('focus-timer-overlay').count());

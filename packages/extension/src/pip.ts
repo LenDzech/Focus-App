@@ -19,9 +19,9 @@ export interface PipBreak { startedAt: number; until: number | null; pausedMs: n
 export interface PipTimer { status: 'idle' | 'running' | 'paused'; endsAt: number | null; remainingMs: number | null; originalMs: number; startedAt: number | null; rewindMs: number; brk?: PipBreak | null }
 
 export const PIP_MINI = { w: 216, h: 56 } as const;
-export const PIP_EXPANDED_DEFAULT = { w: 380, h: 244 } as const;
-export const PIP_EXPANDED_MIN = { w: 240, h: 200 } as const;
-export const PIP_EXPANDED_MAX = { w: 520, h: 340 } as const;
+export const PIP_EXPANDED_DEFAULT = { w: 264, h: 176 } as const;
+export const PIP_EXPANDED_MIN = { w: 232, h: 160 } as const;
+export const PIP_EXPANDED_MAX = { w: 480, h: 320 } as const;
 export const PIP_MARGIN = 16;
 export const defaultPipPrefs = (): PipPrefs => ({ visibleFor: null, mode: 'mini', pos: null, size: { ...PIP_EXPANDED_DEFAULT } });
 
@@ -123,8 +123,3 @@ export function pipTabEvent(p: PipPrefs, tabs: PipTabs, tabId: number | null, e:
 export const adoptTab = (p: PipPrefs, tabs: PipTabs, tabId: number) => (tabs[String(tabId)] ? tabs : { ...tabs, [String(tabId)]: layoutOf(p) });
 /** A new session starts compact everywhere. */
 export const startCompact = (tabs: PipTabs): PipTabs => Object.fromEntries(Object.entries(tabs).map(([k, v]) => [k, { ...v, mode: 'mini' as PipMode }]));
-
-/** Part of the day for the expanded timer's picture and greeting: morning 5-12, afternoon 12-17, evening 17-21, night 21-5. */
-export type DayPart = 'morning' | 'afternoon' | 'evening' | 'night';
-export const dayPart = (hour: number): DayPart => hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 21 ? 'evening' : 'night';
-export const DAY_GREETING: Record<DayPart, string> = { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Working late. Go easy.' };

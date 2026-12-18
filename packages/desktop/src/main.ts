@@ -5,7 +5,7 @@ import { ScreenCheckService } from './screenCheckService';
 import * as fs from 'node:fs'; import * as os from 'node:os'; import * as path from 'node:path';
 import { StudyService, FileBlobs, emptyStudy, type SecretStore } from './study'; import { handleStudyAction } from './studyActions'; import { createOcr } from './ocr'; import { ChallengeService } from './challengeService'; import { PracticeService, emptyPractice } from './practiceService'; import { getActiveWindow, activeWindowSupport, stopActiveWindowWatcher } from './activeWindow';
 import * as http from 'node:http'; import { spawn } from 'node:child_process'; import { Updater, type Kind as UpdateKind } from './updater'; import { net, shell } from 'electron';
-import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, growOldWidget, miniBounds, WIDGET_MIN, WIDGET_MINI } from './bounds';
+import { Engine, type WidgetMode } from './engine'; import { handleAction } from './actions'; import { FileStore } from './store'; import { clampBounds, miniBounds, shrinkBigWidget, WIDGET_MIN, WIDGET_MINI } from './bounds';
 import { detectCompat, fullCompat } from './compat'; import { findPython, runCode } from './codeRunner'; import { startHostLink, type HostLink } from './hostLink'; import { startPhoneLink, type PhoneLink } from './phoneLink'; import { ipcPaths } from './ipcPaths'; import { registerNativeHost, type Reg } from './registration'; import { linuxDesktopEntry, stableLaunch } from './autostart';
 
 // Wayland: GNOME ignores always-on-top from native Wayland windows, so run through XWayland (to be verified on real Ubuntu).
@@ -59,7 +59,7 @@ function widgetBoundsFor(mode: WidgetMode) {
   return mode === 'mini' ? miniBounds(engine.s.settings.widgetMiniPos, expanded, displays) : expanded;
 }
 function toggleWidget() {
-  if (!engine.s.settings.widgetSoftUi) engine.updateSettings({ widgetSoftUi: true, widgetBounds: growOldWidget(engine.s.settings.widgetBounds) }); // the Soft UI panel needs more room
+  if (!engine.s.settings.widgetSized) engine.updateSettings({ widgetSized: true, widgetBounds: shrinkBigWidget(engine.s.settings.widgetBounds) }); // undo 0.2.4's bigger default once
   if (widget && !widget.isDestroyed()) { widget.close(); return; }
   const mode = engine.s.settings.widgetMode, b = widgetBoundsFor(mode), min = mode === 'mini' ? WIDGET_MINI : WIDGET_MIN;
   // Transparent so the pill and the panel keep their rounded shapes; the page draws the surface.
@@ -579,7 +579,7 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
         await js("document.getElementById('tab-today').click()"); await wait(500);
         B.today = await js("(() => { const b = document.querySelector('.ringbox'), t = document.getElementById('time'); return { onbreak: b.classList.contains('onbreak'), time: t.firstChild.nodeValue, status: document.getElementById('status').textContent, stop: getComputedStyle(b.querySelector('.g1')).stopColor, label: t.getAttribute('aria-label') }; })()");
         await shot('today-break'); engine.updateSettings({ breakRing: 'blend' }); broadcast(); await wait(700);
-        B.blend = { widget: await jsT("[...document.querySelectorAll('#wfull .g1, #wfull .g2, #wfull .g3')].map(x => getComputedStyle(x).stopColor)"), today: await js("[...document.querySelectorAll('.ringbox .g1, .ringbox .g2, .ringbox .g3')].map(x => getComputedStyle(x).stopColor)") };
+        B.blend = { widget: await jsT("[...document.querySelectorAll('#dialGrad .g1, #dialGrad .g2, #dialGrad .g3')].map(x => getComputedStyle(x).stopColor)"), today: await js("[...document.querySelectorAll('.ringbox .g1, .ringbox .g2, .ringbox .g3')].map(x => getComputedStyle(x).stopColor)") };
         await widget!.webContents.capturePage().then(img => fs.writeFileSync(path.join(dir, 'widget-break-blend.png'), img.toPNG())); await shot('today-break-blend');
         await js("document.getElementById('tab-settings').click()"); await wait(500); B.apRadio = await js("(() => { const r = document.querySelector('input[name=apBreakRing]:checked'); return r && r.value; })()");
         await js("document.getElementById('appearanceCard').open = true; document.getElementById('appearanceCard').scrollIntoView()"); await wait(300); await shot('appearance-break-ring'); await js("document.getElementById('appearanceCard').open = false");

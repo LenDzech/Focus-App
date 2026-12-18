@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-18
+
+### Changed
+- Floating timer (desktop), expanded: compact again. It opens at 260 × 180 and everything (dial, time-of-day picture, line, greeting and buttons) scales with the window down to 220 × 154. A timer left at 0.2.4's 460 × 290 goes back to the usual size once.
+- The time-of-day pictures use the app's palette colours, like the ring.
+- The floating timer's Pause, Rewind and Stop are the app's own buttons, in every style and look.
+
+### Reverted
+- The extension's expanded timer on pages is back to its 0.2.3 design and size.
+
 ## [0.2.4] - 2026-12-18
 
 ### Changed
