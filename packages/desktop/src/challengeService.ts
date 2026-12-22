@@ -133,7 +133,7 @@ export class ChallengeService {
   abandon() { this.s.run = null; this.st.save(); }
   async submit(challengeId: string, sub: Submission): Promise<SubmitResult> {
     const run = this.s.run; if (!run) throw new Error('No set of challenges is in progress.'); const c = this.s.challenges.find(x => x.id === challengeId); if (!c || !run.challengeIds.includes(challengeId)) throw new Error('That challenge is not part of this set.'); if (run.done[challengeId]) throw new Error('Already completed.');
-    const spec = c.spec; let res: SubmitResult; const done = (method: 'auto' | 'unverified', detail: string) => { run.done[challengeId] = { challengeId, at: this.st.now(), method, detail }; c.lastAt = this.st.now(); c.struggled = C.struggledWith(spec.grading, run.attempts[challengeId] ?? 1); };
+    const spec = c.spec; let res: SubmitResult; const done = (method: 'auto' | 'unverified', detail: string) => { run.done[challengeId] = { challengeId, at: this.st.now(), method, detail }; c.lastAt = this.st.now(); if (method === 'auto') c.checkedAt = this.st.now(); c.struggled = C.struggledWith(spec.grading, run.attempts[challengeId] ?? 1); };
     if (spec.grading === 'answer') { if ((run.attempts[challengeId] ?? 0) >= C.MAX_ANSWER_ATTEMPTS) throw new Error('No attempts left for this challenge. Abandon this set and start another.'); run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1;
       if (C.gradeAnswerSubmission(spec, sub.text ?? '')) { done('auto', 'Correct answer'); res = { passed: true, message: 'Correct.' }; } else res = { passed: false, message: `Not correct. ${C.MAX_ANSWER_ATTEMPTS - run.attempts[challengeId]} attempt(s) left.` }; }
     else if (spec.grading === 'match') { run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1; const g = C.gradeMatch(spec, sub.text ?? ''); if (g.passed) { done('auto', `Output matched all ${spec.patterns.length} expected line(s)`); res = { passed: true, message: 'All expected lines were found in your output. (This checks the text you pasted, not that you did the work live.)' }; } else res = { passed: false, message: `Missing ${g.missing.length} expected line(s): ${g.missing.map(x => `"${x}"`).join(', ')}` }; }
@@ -146,6 +146,27 @@ export class ChallengeService {
     if (res.passed && run.challengeIds.every(id => run.done[id])) { res.allDone = true; try { res.unlockedUntil = this.unlock(run); res.message += ` All done: ${run.site} is unlocked.`; } catch (e: any) { res.message += ` All challenges are done, but the unlock is on hold: ${e.message}`; } }
     return res;
   }
+  /** Whether Redo can be used on a challenge: checked before (not self-reported), and not in the set in progress. */
+  redoState(c: C.Challenge): 'ok' | 'in-set' | null {
+    if (c.spec.grading === 'evidence' || !(c.checkedAt || c.usedBefore)) return null; return this.s.run?.challengeIds.includes(c.id) ? 'in-set' : 'ok';
+  }
+  /** One challenge as the Redo card shows it (the same fields as an item in a set, with unlimited tries). */
+  redoItem(challengeId: string) {
+    const c = this.s.challenges.find(x => x.id === challengeId); if (!c) throw new Error('That challenge is gone.'); const st = this.redoState(c);
+    if (st === 'in-set') throw new Error('This challenge is in your current set. Finish or abandon the set first.'); if (st !== 'ok') throw new Error('Redo is for challenges you have completed and that are checked.'); const s = c.spec;
+    return { id: c.id, title: c.title, kind: c.kind, grading: s.grading, prompt: c.prompt, additions: c.additions.map(a => a.text), language: s.grading === 'code' ? s.language : undefined, starter: s.grading === 'code' ? s.starter : undefined,
+      examples: s.grading === 'code' ? s.cases.filter(x => !x.hidden).slice(0, 3).map(x => ({ args: x.args, expected: x.expected })) : undefined, hiddenTests: s.grading === 'code' ? s.cases.filter(x => x.hidden).length : undefined, expectedLines: s.grading === 'match' ? s.patterns.length : undefined };
+  }
+  /** Redo for practice: checked like a set, but nothing is saved: no unlock, no history, no change to when it comes back or "struggled"; unlimited tries. */
+  async practice(challengeId: string, sub: Submission): Promise<SubmitResult> {
+    const c = this.s.challenges.find(x => x.id === challengeId); if (!c) throw new Error('That challenge is gone.');
+    const st = this.redoState(c); if (st === 'in-set') throw new Error('This challenge is in your current set. Finish or abandon the set first.'); if (st !== 'ok') throw new Error('Redo is for challenges you have completed and that are checked.');
+    const spec = c.spec;
+    if (spec.grading === 'answer') return C.gradeAnswerSubmission(spec, sub.text ?? '') ? { passed: true, message: 'Correct.' } : { passed: false, message: 'Not correct. Try again as often as you like.' };
+    if (spec.grading === 'match') { const g = C.gradeMatch(spec, sub.text ?? ''); return g.passed ? { passed: true, message: 'All expected lines were found in your output.' } : { passed: false, message: `${g.missing.length} expected line(s) were not found: ${g.missing.slice(0, 3).join('; ')}` }; }
+    const r = await this.run(spec as any, sub.code ?? ''); if (r.unavailable) throw new Error(r.unavailable);
+    return r.ok ? { passed: true, message: `All ${r.total} tests passed.` } : { passed: false, message: r.error ?? `${r.passed} of ${r.total} tests passed.`, failures: r.failures };
+  }
   private unlock(run: C.ChallengeRun) { const v = Object.values(run.done), until = this.core.completeChallenges(run.site, { count: v.length, auto: v.filter(x => x.method === 'auto').length, unverified: v.filter(x => x.method === 'unverified').length }); this.s.run = null; this.st.save(); return until; }
   /** Retry the unlock after Focus Mode or a cooldown ended, without redoing the work. */
   finish(): number { const run = this.s.run; if (!run || !run.challengeIds.every(id => run.done[id])) throw new Error('Not every challenge is done yet.'); return this.unlock(run); }
@@ -156,7 +177,7 @@ export class ChallengeService {
     return { opened, ready: r.ready, reason: r.reason, eligible: r.eligible, line: r.line, getLink: r.getLink, count: this.core.d.quizSettings.challengeCount, reuse: this.reuse(), kinds: C.CHALLENGE_KINDS,
       reminder: { on: rem.on, pausedToday: rem.pausedDay === C.localClock(this.st.now()).day, waiting: this.waiting() },
       groups: this.groups(),
-      pool: this.s.challenges.map(c => ({ inRun: !!this.s.run?.challengeIds.includes(c.id), id: c.id, title: c.title, kind: c.kind, grading: c.spec.grading, used: c.usedBefore, material: c.materialId ? names.get(c.materialId) ?? '' : '', enabled: live.has(c.id), additions: c.additions.length, variant: c.variantOf ? 'is' : c.variantId ? 'added' : c.usedBefore && live.has(c.id) ? (pendingVar.has(c.id) ? 'pending' : 'can') : null, struggled: !!c.struggled, original: c.variantOf ? byId.get(c.variantOf)?.title ?? '' : '' })),
+      pool: this.s.challenges.map(c => ({ redo: this.redoState(c), inRun: !!this.s.run?.challengeIds.includes(c.id), id: c.id, title: c.title, kind: c.kind, grading: c.spec.grading, used: c.usedBefore, material: c.materialId ? names.get(c.materialId) ?? '' : '', enabled: live.has(c.id), additions: c.additions.length, variant: c.variantOf ? 'is' : c.variantId ? 'added' : c.usedBefore && live.has(c.id) ? (pendingVar.has(c.id) ? 'pending' : 'can') : null, struggled: !!c.struggled, original: c.variantOf ? byId.get(c.variantOf)?.title ?? '' : '' })),
       drafts: this.s.challengeDrafts.map(d => ({ id: d.id, name: d.name, dropped: d.dropped, warnings: d.warnings, provider: d.provider, variantOf: d.variantOf ? byId.get(d.variantOf)?.title ?? '' : null, working: d.working ?? '', items: d.challenges.map(i => ({ title: i.title, kind: i.kind, grading: i.spec.grading })) })),
       run: run && { id: run.id, site: run.site, allDone, block: allDone ? this.core.challengeBlock() : null, items: run.challengeIds.map(id => { const c = byId.get(id)!, s = c.spec, d = run.done[id];
         return { id, title: c.title, kind: c.kind, grading: s.grading, prompt: c.prompt, additions: c.additions.map(a => a.text), done: d ? { method: d.method, detail: d.detail } : null, attemptsLeft: s.grading === 'answer' ? Math.max(0, C.MAX_ANSWER_ATTEMPTS - (run.attempts[id] ?? 0)) : null,

@@ -197,3 +197,7 @@ The Android app (packages/android) is the browser extension's screens and logic 
 ## Practise the ones I missed
 
 - **Practise the ones I missed:** after a quiz that didn't pass, practise just the questions you got wrong, with the right answer and explanation straight away. A missed one comes back later in the round. Practice has no time limit, unlocks nothing and does not change your cooldown.
+
+## Redo for practice
+
+- On the desktop app, a challenge you completed and that was checked has a **Redo** button in the challenge list, and a checked task on the Practice tab has one too. Redo checks your work as usual, with unlimited tries, but nothing counts: no unlock, nothing in your history or Insights, and no change to the challenge or task. Self-reported challenges have no Redo; a challenge in the set you're doing can't be redone until that set is finished or abandoned.

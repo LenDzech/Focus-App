@@ -2,6 +2,10 @@
 // Practice tab (desktop): skills, tasks, checked work and time-boxed sessions. Only checked work counts as done; sessions never unlock anything.
 let pr = null, prBusy = false, sel = null, openTask = null, editing = null, goalFor = null, pendingAi = null, delArm = null;
 const outs = {}, codes = {}, results = {};
+// Redo: practise a task that is already checked. Separate inputs and results; nothing is saved and it can't unlock anything.
+const redoing = new Set(), rOuts = {}, rCodes = {}, rResults = {}; let redoTick = 0;
+const redoEnd = id => { redoing.delete(id); delete rOuts[id]; delete rCodes[id]; delete rResults[id]; redoTick++; prPull(); };
+const redoStart = id => { redoing.add(id); delete rOuts[id]; delete rCodes[id]; delete rResults[id]; redoTick++; prPull(); };
 const P = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); kids.forEach(k => k != null && n.append(k)); return n; };
 const B = (text, cls, fn, label) => { const b = P('button', { className: cls ? `btn ${cls}` : 'btn', textContent: text }); if (label) b.setAttribute('aria-label', label); b.onclick = fn; return b; };
 const mins = ms => Math.round(ms / 60000), pm = ms => `${Math.floor(ms / 60000)} min ${String(Math.floor(ms / 1000) % 60).padStart(2, '0')} s`, when = t => new Date(t).toLocaleString();
@@ -18,19 +22,36 @@ function status(t) {
   if (t.lastRun) return P('span', { className: 'chip warn', textContent: `Last ${t.lastRun.how === 'tests' ? 'test run' : 'check'}: ${t.lastRun.passed} of ${t.lastRun.total} passed` });
   return P('span', { className: 'chip info', textContent: t.code ? 'Has tests' : 'Has checks' });
 }
-function checkResults(t) {
-  const r = results[t.id]; if (!r) return null; const box = P('div', { role: 'status' });
+function checkResults(t, practice = false) {
+  const r = (practice ? rResults : results)[t.id]; if (!r) return null; const box = P('div', { role: 'status' });
   if (r.error) { box.append(P('p', { className: 'err', textContent: r.error })); return box; }
-  if (r.kind === 'tests') { const v = r.value; box.append(P('p', {}, P('span', { className: v.passed === v.total ? 'chip ok' : 'chip warn', textContent: `${v.passed} of ${v.total} tests passed` }), v.newlyDone ? ' Counted as done.' : ''));
+  if (r.kind === 'tests') { const v = r.value; box.append(P('p', {}, P('span', { className: v.passed === v.total ? 'chip ok' : 'chip warn', textContent: `${v.passed} of ${v.total} tests passed` }), v.newlyDone ? ' Counted as done.' : practice ? ' (practice: not counted)' : ''));
     if (v.error) box.append(P('p', { className: 'err', textContent: v.error })); const ul = P('ul', { className: 'ckres' });
     v.failures.forEach(f => ul.append(P('li', {}, P('span', { className: 'chip warn', textContent: `Test ${f.index + 1}` }), ' ', f.hidden ? 'a hidden test failed' : f.error ? f.error : `${JSON.stringify(f.args)}: expected ${JSON.stringify(f.expected)}, got ${JSON.stringify(f.got)}`))); box.append(ul); return box; }
-  const v = r.value; box.append(P('p', {}, P('span', { className: v.pass ? 'chip ok' : 'chip warn', textContent: v.pass ? 'All checks passed' : 'Not all checks passed' }), v.newlyDone ? ' Counted as done.' : v.pass ? ' (already counted)' : ''));
+  const v = r.value; box.append(P('p', {}, P('span', { className: v.pass ? 'chip ok' : 'chip warn', textContent: v.pass ? 'All checks passed' : 'Not all checks passed' }), v.newlyDone ? ' Counted as done.' : practice ? ' (practice: not counted)' : v.pass ? ' (already counted)' : ''));
   v.results.forEach(c => { const ul = P('ul', { className: 'ckres' }); c.results.forEach(x => ul.append(P('li', {}, P('span', { className: x.pass ? 'chip ok' : 'chip warn', textContent: x.pass ? 'Pass' : 'Fail' }), ` ${x.message}`, x.line ? P('code', { className: 'decide', textContent: x.line }) : null)));
     box.append(P('div', { className: 'ck' }, P('code', { textContent: c.command }), ul)); });
   return box;
 }
+function redoPanel(t) {
+  const box = P('div', { className: 'ptask' }); box.dataset.task = t.id; box.append(P('h3', {}, `${t.title} `, P('span', { className: 'chip', textContent: 'Practice' }), ' ', P('span', { className: 'chip', textContent: "Doesn't count" })));
+  const note = P('div', { className: 'qcall' }); note.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span class="qdiv"></span>';
+  note.append(P('p', { textContent: "Practice doesn't change this task's result, your practice time or Insights, and can't unlock a site. Try as many times as you like." })); box.append(note);
+  if (t.notes) box.append(P('p', { className: 'notes', textContent: t.notes }));
+  const btns = [];
+  if (t.checks.length) { t.checkText.forEach(c => { const ta = P('textarea', { className: 'out', rows: 4, value: (rOuts[t.id] || {})[c.id] || '', placeholder: 'Paste the full output here' }); ta.setAttribute('aria-label', `Output of ${c.command}`); ta.oninput = () => { (rOuts[t.id] = rOuts[t.id] || {})[c.id] = ta.value; };
+      box.append(P('div', { className: 'ck' }, P('code', { textContent: c.command }), P('ul', { className: 'ckres' }, ...c.expect.map(e => P('li', { className: 'muted', textContent: `must show: ${e}` }))), ta)); });
+    btns.push(B('Check now', 'primary', async () => { const r = await api.action('practiceRedoCheck', { id: t.id, outputs: rOuts[t.id] || {} }); rResults[t.id] = r.ok ? { kind: 'checks', value: r.value } : { error: r.error }; redoTick++; prPull(); })); }
+  if (t.code) { const ta = P('textarea', { className: 'code', rows: 8, value: rCodes[t.id] ?? t.code.starter ?? '' }); ta.setAttribute('aria-label', `Your ${t.code.language} code for ${t.title}`); ta.spellcheck = false; ta.oninput = () => { rCodes[t.id] = ta.value; };
+    box.append(P('p', { className: 'muted', textContent: `Write ${t.code.fn}() in ${t.code.language === 'python' ? 'Python' : 'JavaScript'}. Tests run on this computer, in a separate process with a time limit.` }), ta);
+    btns.push(B('Run tests', 'primary', async e => { e.target.disabled = true; const r = await api.action('practiceRedoTests', { id: t.id, code: ta.value }); rResults[t.id] = r.ok ? { kind: 'tests', value: r.value } : { error: r.error }; redoTick++; prPull(); })); }
+  btns.push(B('Try again', '', () => redoStart(t.id)), B('End practice', '', () => redoEnd(t.id))); box.append(P('div', { className: 'form' }, ...btns));
+  const res = checkResults(t, true); if (res) box.append(res); return box;
+}
 function taskPanel(t) {
-  const box = P('div', { className: 'ptask' }); box.dataset.task = t.id; box.append(P('h3', {}, `${t.title} `, status(t))); if (t.notes) box.append(P('p', { className: 'notes', textContent: t.notes }));
+  if (redoing.has(t.id) && t.doneAt) return redoPanel(t);
+  const box = P('div', { className: 'ptask' }); box.dataset.task = t.id; const rd = t.doneAt && (t.checks.length || t.code) ? B('Redo', 'sm', () => redoStart(t.id)) : null; if (rd) { rd.setAttribute('aria-label', `Redo for practice: ${t.title}`); rd.insertAdjacentHTML('afterbegin', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg>'); }
+  box.append(P('h3', {}, `${t.title} `, status(t), ...(rd ? [' ', rd] : []))); if (t.notes) box.append(P('p', { className: 'notes', textContent: t.notes }));
   if (t.steps.length) { const ul = P('ul', { className: 'steps' }); t.steps.forEach((s, i) => { const cb = P('input', { type: 'checkbox', checked: s.ticked }); cb.onchange = () => act('practiceTaskStep', { id: t.id, index: i, ticked: cb.checked }); ul.append(P('li', {}, P('label', {}, cb, ` ${s.text}`))); }); box.append(ul); }
   if (t.checks.length) {
     box.append(P('p', { className: 'muted', textContent: 'Run each command in your lab and paste its full output below. Nothing is sent anywhere: the checks run in this app.' }));
@@ -46,7 +67,7 @@ function taskPanel(t) {
   if (!t.checkable) box.append(P('p', { className: 'muted', textContent: 'Not checked: add checks to count it. You can keep it as notes.' }));
   const res = checkResults(t); if (res) box.append(res); return box;
 }
-const panelSig = t => t ? JSON.stringify([t.id, t.at, t.doneAt, t.lastRun, results[t.id] ? 1 : 0, results[t.id]]) : '';
+const panelSig = t => t ? JSON.stringify([t.id, t.at, t.doneAt, t.lastRun, results[t.id] ? 1 : 0, results[t.id], redoing.has(t.id), rResults[t.id], redoTick]) : '';
 
 // ---- session ----
 const LENS = [25, 45, 90];
@@ -158,7 +179,7 @@ function prDraw() {
   if (sk && changed($('prSkillEdit'), JSON.stringify([sk, pr.tools.map(t => t.id + t.name), pr.quizSources, delArm]))) $('prSkillEdit').replaceChildren(skillEdit(sk));
   $('prMissed').textContent = sk && sk.missed.length ? `From ${sk.quizSource}, questions you missed (worth practising): ${sk.missed.join(' · ')}` : '';
   $('prSuggestBtn').hidden = pr.ai.kind === 'none';
-  const tl = $('prTasks'); if (sk && changed(tl, JSON.stringify([sk.id, sk.tasks.map(t => [t.id, t.title, t.at, t.doneAt, t.lastRun]), openTask, running, Object.keys(results).length, openTask && results[openTask]]))) { tl.replaceChildren();
+  const tl = $('prTasks'); if (sk && changed(tl, JSON.stringify([sk.id, sk.tasks.map(t => [t.id, t.title, t.at, t.doneAt, t.lastRun]), openTask, running, Object.keys(results).length, openTask && results[openTask], redoTick]))) { tl.replaceChildren();
     if (!sk.tasks.length) tl.append(P('li', { className: 'muted', textContent: 'No tasks yet. Add one, paste one, or start from a starter pack below.' }));
     sk.tasks.forEach((t, i) => { const li = P('li', { className: 'matrow' }, P('div', { className: 'skrow' }, P('strong', { textContent: t.title }), status(t)));
       li.append(P('div', { className: 'rowbtns form' }, B('↑', '', () => act('practiceTaskMove', { id: t.id, dir: -1 }, 'prTaskErr'), `Move ${t.title} up`), B('↓', '', () => act('practiceTaskMove', { id: t.id, dir: 1 }, 'prTaskErr'), `Move ${t.title} down`),

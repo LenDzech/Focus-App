@@ -39,17 +39,17 @@ function progressCheer(run, it, res) {
   if (res.allDone || done >= total) cheer({ id: `chal-all-${run.id}`, title: 'Congratulations!', text: `All ${total} challenges complete.`, effect: 'small' });
   else cheer({ id: `chal-${run.id}-${it.id}`, title: done === 1 ? 'Good job!' : 'Nice work!', text: `Challenge ${done} of ${total} done. Keep going.`, minGapMs: 0 });
 }
-function item(it) {
+function item(it, practice = false) {
   const w = Q('section', { className: 'chal' }); w.append(Q('h3', {}, it.title, ' ', Q('span', { className: 'chip', textContent: kindLabel[it.kind] }), ' ', Q('span', { className: 'chip' + (it.grading === 'evidence' ? ' warn' : ''), textContent: gradeLabel[it.grading] })), Q('div', { className: 'ctask', textContent: it.prompt }));
   it.additions.forEach(a => w.append(Q('div', { className: 'ctask', textContent: `New part: ${a}` })));
   if (it.done) { w.append(Q('div', { className: 'fb ok', textContent: it.done.method === 'unverified' ? 'Done (self-reported, unverified)' : 'Done (checked)' }), Q('div', { className: 'muted', textContent: it.done.detail })); return w; }
   const msg = Q('div', { className: 'fb', role: 'status' }), show = r => { fb[it.id] = r; msg.className = 'fb ' + (r.passed ? 'ok' : 'bad'); msg.textContent = r.message + (r.failures ? '\n' + r.failures.map(f => f.hidden ? `Hidden test ${f.index} failed.` : `Test ${f.index}: ${JSON.stringify(f.args)} expected ${JSON.stringify(f.expected)}, got ${f.error ? f.error : JSON.stringify(f.got)}`).join('\n') : ''); };
-  if (fb[it.id]) show(fb[it.id]); let input, go;
-  const send = async body => { go.disabled = true; const run = ch.run, r = await api.action('challengeSubmit', { id: it.id, ...body }); go.disabled = false; if (!r.ok) { msg.className = 'fb bad'; msg.textContent = r.error; } else { show(r.value); progressCheer(run, it, r.value); } chPull(true); };
+  if (!practice && fb[it.id]) show(fb[it.id]); let input, go;
+  const send = async body => { go.disabled = true; const run = ch.run, r = await api.action(practice ? 'challengePractice' : 'challengeSubmit', { id: it.id, ...body }); go.disabled = false; if (!r.ok) { msg.className = 'fb bad'; msg.textContent = r.error; } else { show(r.value); if (!practice) progressCheer(run, it, r.value); } if (!practice) chPull(true); };
   if (it.grading === 'code') { input = Q('textarea', { className: 'code', rows: 8, value: it.starter || '', spellcheck: false }); input.setAttribute('aria-label', `Your ${it.language} solution`); go = Q('button', { className: 'btn primary', textContent: 'Run tests' });
     w.append(Q('div', { className: 'muted', textContent: `Language: ${it.language}. Your code runs on this computer, in a separate process, with a 10-second limit.` })); (it.examples || []).forEach(e => w.append(Q('div', { className: 'ex', textContent: `Example: arguments ${JSON.stringify(e.args)} should give ${JSON.stringify(e.expected)}` })));
     if (it.hiddenTests) w.append(Q('div', { className: 'muted', textContent: `${it.hiddenTests} more test(s) are hidden.` })); w.append(input, Q('div', { className: 'form' }, go)); go.onclick = () => send({ code: input.value }); }
-  else if (it.grading === 'answer') { input = Q('input', { type: 'text', autocomplete: 'off', size: 30 }); input.setAttribute('aria-label', `Your answer to ${it.title}`); go = Q('button', { className: 'btn primary', textContent: 'Submit answer' }); w.append(Q('div', { className: 'muted', textContent: `${it.attemptsLeft} attempt(s) left` }), Q('div', { className: 'form' }, input, go)); go.onclick = () => send({ text: input.value }); input.addEventListener('keydown', e => e.key === 'Enter' && go.click()); }
+  else if (it.grading === 'answer') { input = Q('input', { type: 'text', autocomplete: 'off', size: 30 }); input.setAttribute('aria-label', `Your answer to ${it.title}`); go = Q('button', { className: 'btn primary', textContent: 'Submit answer' }); w.append(Q('div', { className: 'muted', textContent: (practice ? 'Unlimited tries in practice.' : `${it.attemptsLeft} attempt(s) left`) }), Q('div', { className: 'form' }, input, go)); go.onclick = () => send({ text: input.value }); input.addEventListener('keydown', e => e.key === 'Enter' && go.click()); }
   else if (it.grading === 'match') { input = Q('textarea', { rows: 6, spellcheck: false }); input.setAttribute('aria-label', 'Paste your device output or configuration'); go = Q('button', { className: 'btn primary', textContent: 'Check output' }); w.append(Q('div', { className: 'muted', textContent: `Paste the output of your lab. ${it.expectedLines} expected line(s) are checked. This checks the text, not that you did the work live.` }), input, Q('div', { className: 'form' }, go)); go.onclick = () => send({ text: input.value }); }
   else { input = Q('textarea', { rows: 5 }); input.setAttribute('aria-label', 'Describe your work'); const att = Q('button', { className: 'btn', textContent: files[it.id] ? 'Change attached file' : 'Attach a file (optional)' }), nm = Q('span', { className: 'muted', textContent: files[it.id] ? files[it.id].split(/[\\/]/).pop() : '' });
     att.onclick = async () => { const r = await api.action('challengePickFile'); if (r.ok && r.value) { files[it.id] = r.value; nm.textContent = r.value.split(/[\\/]/).pop(); att.textContent = 'Change attached file'; } }; go = Q('button', { className: 'btn primary', textContent: 'Submit as self-reported' });
@@ -58,7 +58,7 @@ function item(it) {
 }
 // The pool, grouped by material (newest first): READY then DONE; materials past "recent materials" days fold into "Older materials".
 const SVG = (d, cls) => { const w = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); w.setAttribute('viewBox', '0 0 24 24'); w.setAttribute('width', '18'); w.setAttribute('height', '18'); w.setAttribute('fill', 'none'); w.setAttribute('stroke', 'currentColor'); w.setAttribute('stroke-width', '2'); w.setAttribute('stroke-linecap', 'round'); w.setAttribute('stroke-linejoin', 'round'); w.setAttribute('aria-hidden', 'true'); if (cls) w.setAttribute('class', cls); w.innerHTML = d; return w; };
-const IC = { chev: '<path d="m9 6 6 6-6 6"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>', box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+const IC = { redo: '<path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/>', chev: '<path d="m9 6 6 6-6 6"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>', box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>', plus: '<path d="M12 5v14M5 12h14"/>', spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   networking: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/>', code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>', math: '<path d="M18 5H7l6 7-6 7h11"/>', other: '<path d="M4 12h2M8 8v8M12 5v14M16 9v6M20 11v2"/>' };
 const openState = (() => { try { return JSON.parse(localStorage.getItem('focus.chGroups') || '{}'); } catch { return {}; } })();
@@ -79,6 +79,8 @@ function row(c) {
       ok.onclick = async () => { const r = await api.action('challengeVariantPaste', { id: c.id, text: t.value }); if (r.ok) { $('poolList').__sig = ''; chPull(true); setTimeout(() => $('chDraftCard') && $('chDraftCard').scrollIntoView({ block: 'nearest' }), 300); } else err.textContent = r.error; }; };
     box.append(cp, ps, msg); if (c.variant === 'pending') box.append(Q('span', { className: 'chip info', textContent: 'Variant waiting for review' })); }
   else if (c.variant === 'added') { const v = Q('span', { className: 'chip ok vadded' }); v.append(SVG(IC.check), 'Variant added'); box.append(v); }
+  if (c.redo) { const rd = Q('button', { className: 'btn sm' }); rd.append(SVG(IC.redo), 'Redo'); rd.setAttribute('aria-label', `Redo for practice: ${c.title}`);
+    if (c.redo === 'in-set') { rd.disabled = true; rd.title = 'In your current set'; box.append(rd, Q('span', { className: 'muted pnote', textContent: 'In your current set' })); } else { rd.onclick = () => openRedo(c.id); box.append(rd); } }
   if (c.inRun) box.append(Q('span', { className: 'muted pnote', textContent: 'In your current set: finish or abandon it to remove this.' }));
   else { const rm = Q('button', { className: 'btn sm', textContent: 'Remove' }); rm.setAttribute('aria-label', `Remove challenge ${c.title}`);
     rm.onclick = () => confirmIn(box, `Remove '${c.title}'? It won't come back.`, 'Remove', async () => { const r = await api.action('challengeRemove', c.id); if (!r.ok) $('chMsg').textContent = r.error; $('poolList').__sig = ''; chPull(true); }); box.append(rm); }
@@ -154,4 +156,11 @@ $('chReuseSave').addEventListener('click', async () => { const reuse = { recentD
   const r = await api.action('settings', { reuse }); $('chReuseErr').textContent = r.ok ? '' : r.error; $('chReuseMsg').textContent = r.ok ? 'Saved.' : ''; chPull(true); });
 $('chRemOn').addEventListener('change', async () => { await api.action('challengeReminder', $('chRemOn').checked); chPull(true); });
 $('chRemPause').addEventListener('click', async () => { await api.action('challengeReminderPause', !ch.reminder.pausedToday); chPull(true); });
+// Redo: practise a challenge you have already completed and that was checked. Nothing is saved and nothing unlocks.
+let redoId = null;
+async function openRedo(id) { const r = await api.action('challengeRedoItem', id); if (!r.ok) { $('chMsg').textContent = r.error; return; } redoId = id; const card = $('chRedoCard'); $('chRedoTitle').textContent = `Redo: ${r.value.title}`;
+  $('chRedoBody').replaceChildren(item(r.value, true)); card.hidden = false; card.scrollIntoView({ block: 'start', behavior: 'smooth' }); const f = card.querySelector('textarea, input'); f && f.focus({ preventScroll: true }); }
+$('chRedoAgain').addEventListener('click', () => { if (redoId) openRedo(redoId); });
+$('chRedoEnd').addEventListener('click', () => { redoId = null; $('chRedoCard').hidden = true; $('chRedoBody').replaceChildren(); });
+
 })();

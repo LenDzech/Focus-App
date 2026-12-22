@@ -115,6 +115,14 @@ export class PracticeService {
     const { newlyDone } = this.d.core.recordTests(taskId, r.passed, r.total); this.d.onChange?.();
     return { passed: r.passed, total: r.total, error: r.error ?? null, failures: r.failures.slice(0, 5).map(f => f.hidden ? { index: f.index, hidden: true } : f), newlyDone };
   }
+  redoLab(taskId: string, outputs: Record<string, unknown>) { const o: Record<string, string> = {}; for (const [k, v] of Object.entries(outputs ?? {})) o[k] = clip(v, 200_000); return { ...this.d.core.redoLab(taskId, o), newlyDone: null }; }
+  /** Redo for practice: runs an already-checked exercise's tests without recording the run. */
+  async redoTests(taskId: string, code: unknown) {
+    const t = this.task(taskId); if (t.doneAt === null) throw new Error('Redo is for tasks that are already checked.'); if (!t.code) throw new Error('This task has no code tests.'); if (!this.d.runCode) throw new Error('Running code is not available here.');
+    const src = String(code ?? ''); if (!src.trim()) throw new Error('Write your code first.'); if (src.length > 100_000) throw new Error('That code is too long.');
+    const r = await this.d.runCode(t.code as CodeSpec, src); if (r.unavailable) throw new Error(r.unavailable);
+    return { passed: r.passed, total: r.total, error: r.error ?? null, failures: r.failures.slice(0, 5).map(f => f.hidden ? { index: f.index, hidden: true } : f), newlyDone: null };
+  }
   unlock(doneId: string, site: string) { const r = this.d.core.practiceUnlock(doneId, site); this.d.onChange?.(); return r; }
   setBookSettings(p: { perDay?: unknown; unlockOnChecked?: unknown }) {
     this.edit((b, now) => { if (p.perDay !== undefined) { if (p.perDay !== 1 && p.perDay !== 2) throw new Error('Choose 1 or 2 a day.'); b.settings.perDay = p.perDay; }

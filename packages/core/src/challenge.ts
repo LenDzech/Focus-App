@@ -9,7 +9,9 @@ export type ChallengeSpec =
   | { grading: 'evidence'; instructions: string };
 export interface Challenge { id: string; kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec; source?: string; sourceHashes: string[]; materialId?: string; usedBefore: boolean; additionsAt: number[]; additions: { at: number; text: string }[]; createdAt: number;
   /** When it was last given in a set, whether you struggled the last time you did it, and its one variant (or what it is a variant of). */
-  lastAt?: number; struggled?: boolean; variantOf?: string; variantId?: string }
+  lastAt?: number; struggled?: boolean; variantOf?: string; variantId?: string;
+  /** When it was last completed and checked in a set (not self-reported); Redo is offered from then on. */
+  checkedAt?: number }
 export type ChallengeInput = { kind: ChallengeKind; title: string; prompt: string; spec: ChallengeSpec; source?: string };
 export interface Completion { challengeId: string; at: number; method: 'auto' | 'unverified'; detail: string }
 export interface ChallengeRun { id: string; site: string; challengeIds: string[]; startedAt: number; done: Record<string, Completion>; attempts: Record<string, number> }

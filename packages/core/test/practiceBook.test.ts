@@ -80,6 +80,11 @@ describe('what counts as done: checked work only', () => {
     const ok = r.c.checkLab(t.id, { [c1]: VLAN_BRIEF, [c2]: IOS_PING }); expect(ok.pass).toBe(true); expect(ok.newlyDone).toBeTruthy();
     expect(r.c.checkLab(t.id, { [c1]: VLAN_BRIEF, [c2]: IOS_PING }).newlyDone).toBeNull(); expect(r.c.book().done).toHaveLength(1); // once per task
   });
+  it('Redo: a checked lab can be practised again without changing its result, time or done record', () => {
+    const r = withSkill(), t = addTask(r, { title: 'VLANs', checks: [{ command: 'show vlan brief', expect: [{ vlan: 10, name: 'Sales' }] }] }); const [c1] = t.checks.map(c => c.id);
+    expect(() => r.c.redoLab(t.id, { [c1]: VLAN_BRIEF })).toThrow(/already checked/); r.c.checkLab(t.id, { [c1]: VLAN_BRIEF }); const before = JSON.stringify(r.c.book());
+    expect(r.c.redoLab(t.id, { [c1]: 'nothing' }).pass).toBe(false); expect(r.c.redoLab(t.id, { [c1]: VLAN_BRIEF }).pass).toBe(true); expect(JSON.stringify(r.c.book())).toBe(before);
+  });
   it('labs without checks and exercises without tests never count, whatever is ticked or however long was spent', () => {
     const r = withSkill(), t = addTask(r, { title: 'Read the chapter', steps: ['x'] }); expect(C.isCheckable(r.c.book().tasks[0])).toBe(false);
     r.c.editBook((b, now) => { b.tasks[0].steps[0].ticked = true; b.tasks[0].at = now; }); r.c.recordPractice({ id: 'p1', startedAt: t0, endedAt: t0 + H, activeMs: H, targetMs: H, perTool: {}, completed: true, skillId: 'ccna', taskId: t.id });

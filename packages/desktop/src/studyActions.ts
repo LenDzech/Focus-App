@@ -25,6 +25,8 @@ export async function handleStudyAction(s: StudyService, name: string, a: any, e
       case 'challengeReminder': extra.ch!.setReminder(!!a); return { ok: true }; case 'challengeReminderPause': extra.ch!.pauseReminderToday(!!a); return { ok: true };
       case 'challengeDraftRemove': extra.ch!.removeDraftItem(a.id, a.index); return { ok: true }; case 'challengeDraftDiscard': extra.ch!.discardDraft(a); return { ok: true }; case 'challengeDraftActivate': return { ok: true, value: extra.ch!.activateDraft(a) };
       case 'challengeStart': extra.ch!.start(a.site); return { ok: true }; case 'challengeAbandon': extra.ch!.abandon(); return { ok: true };
+      case 'challengeRedoItem': return { ok: true, value: extra.ch!.redoItem(a) };
+      case 'challengePractice': return { ok: true, value: await extra.ch!.practice(a.id, { text: a.text, code: a.code }) };
       case 'challengeSubmit': return { ok: true, value: await extra.ch!.submit(a.id, { text: a.text, code: a.code, file: a.file }) }; case 'challengeFinish': return { ok: true, value: extra.ch!.finish() };
       // ---- optional screen checks (opt-in per session; never an unlock route, never affects streaks) ----
       case 'screenState': return extra.sc ? { ok: true, value: extra.sc.view() } : null;
@@ -42,6 +44,7 @@ export async function handleStudyAction(s: StudyService, name: string, a: any, e
       case 'practiceTaskDelete': extra.pr!.deleteTask(a); return { ok: true }; case 'practiceTaskMove': extra.pr!.moveTask(a.id, Number(a.dir)); return { ok: true }; case 'practiceTaskStep': extra.pr!.tickStep(a.id, Number(a.index), !!a.ticked); return { ok: true };
       case 'practiceParse': return { ok: true, value: extra.pr!.parse(a) }; case 'practicePrompt': return { ok: true, value: extra.pr!.chatbotPrompt(a) };
       case 'practiceExport': return { ok: true, value: extra.pr!.exportTasks(a) }; case 'practiceImport': return { ok: true, value: extra.pr!.importTasks(a.skillId, a.text) }; case 'practicePack': return { ok: true, value: extra.pr!.addPack(a) };
+      case 'practiceRedoCheck': return { ok: true, value: extra.pr!.redoLab(a.id, a.outputs ?? {}) }; case 'practiceRedoTests': return { ok: true, value: await extra.pr!.redoTests(a.id, a.code) };
       case 'practiceCheck': return { ok: true, value: extra.pr!.checkLab(a.id, a.outputs ?? {}) }; case 'practiceRunTests': return { ok: true, value: await extra.pr!.runTests(a.id, a.code) };
       case 'practiceUnlock': extra.pr!.unlock(a.doneId, a.site); return { ok: true }; case 'practiceBookSettings': extra.pr!.setBookSettings(a ?? {}); return { ok: true };
       case 'practiceReminder': extra.pr!.setReminder(!!a); return { ok: true }; case 'practiceReminderPause': extra.pr!.pauseReminderToday(!!a); return { ok: true };

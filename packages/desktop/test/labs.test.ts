@@ -91,6 +91,17 @@ describe('a set of challenges: grading, honesty about what is verified, and the 
     expect(l.core.d.unlocks.siteUnlocks).toEqual({}); expect(await l.ch.submit(ids[2], { text: ans(l, ids[2]) })).toMatchObject({ passed: true, allDone: true, unlockedUntil: t0 + 60 * C.MIN }); expect(l.core.d.unlocks).toEqual({ siteUnlocks: { 'a.com': t0 + 60 * C.MIN }, allUnlockUntil: null }); expect(l.st.s.run).toBeNull();
     expect(l.core.d.challengeHistory).toEqual([{ at: t0, site: 'a.com', count: 3, auto: 3, unverified: 0 }]);
   });
+  it('Redo: practise a completed, checked challenge; nothing is saved, nothing unlocks; not while it is in the current set', async () => {
+    const l = await ready(); for (const i of [1, 2, 3, 4, 5, 6]) l.ch.addManual(l.m.id, MATH(i)); l.ch.start('a.com'); const ids = l.ch.view().run!.items.map(i => i.id);
+    expect(l.ch.view().pool.find(p => p.id === ids[0])!.redo).toBe('in-set'); await expect(l.ch.practice(ids[0], { text: ans(l, ids[0]) })).rejects.toThrow(/current set/);
+    const other = l.ch.view().pool.find(p => !ids.includes(p.id))!; expect(other.redo).toBeNull(); // never done: no Redo
+    for (const id of ids) await l.ch.submit(id, { text: ans(l, id) }); expect(l.st.s.run).toBeNull();
+    const c = l.st.s.challenges.find(x => x.id === ids[0])!; expect(c.checkedAt).toBe(t0); expect(l.ch.view().pool.find(p => p.id === ids[0])!.redo).toBe('ok');
+    const before = JSON.stringify([l.st.s.challenges, l.core.d.challengeHistory, l.core.d.unlocks]);
+    expect(await l.ch.practice(ids[0], { text: 'wrong' })).toMatchObject({ passed: false }); for (let k = 0; k < 7; k++) await l.ch.practice(ids[0], { text: 'wrong' }); // unlimited tries
+    expect(await l.ch.practice(ids[0], { text: ans(l, ids[0]) })).toMatchObject({ passed: true }); expect(l.ch.redoItem(ids[0])).toMatchObject({ id: ids[0], grading: 'answer' });
+    expect(JSON.stringify([l.st.s.challenges, l.core.d.challengeHistory, l.core.d.unlocks])).toBe(before);
+  });
   it('code, pasted-output and evidence challenges: auto-graded where possible, self-reported work is labelled unverified', async () => {
     const l = await ready(); for (const c of [CODE, NET, OPEN]) l.ch.addManual(l.m.id, c); l.ch.start('a.com'); const items = l.ch.view().run!.items, code = items.find(i => i.grading === 'code')!, net = items.find(i => i.grading === 'match')!, open = items.find(i => i.grading === 'evidence')!;
     expect(code.examples).toHaveLength(2); expect(code.hiddenTests).toBe(1); expect(net.expectedLines).toBe(2);

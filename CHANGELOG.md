@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-22
+
+### Added
+- Redo for practice (desktop). A challenge you completed and that was checked gets a **Redo** button in the challenge list; it opens the challenge at the top of the Challenges tab, checked as usual, with unlimited tries. A checked task on the Practice tab gets **Redo** too, with fresh inputs. Practice doesn't count: it unlocks nothing, isn't saved to your history or Insights, doesn't change a challenge's "struggled" mark or when it comes back, and leaves a task's result and date as they were. Self-reported challenges have no Redo, and a challenge in the set you're doing shows Redo greyed out ("In your current set") until the set is finished or abandoned.
+
 ## [0.2.5] - 2026-12-18
 
 ### Changed

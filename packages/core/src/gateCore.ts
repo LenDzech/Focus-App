@@ -307,6 +307,11 @@ export class GateCore {
       return { results, pass, newlyDone: pass ? this.markDone(b, t, 'checks', now) : null };
     });
   }
+  /** Redo for practice: checks a lab that is already checked, without saving anything (its result, time and done record stay as they were). */
+  redoLab(taskId: string, outputs: Record<string, string>): { results: CheckResult[]; pass: boolean } {
+    const t = this.book().tasks.find(x => x.id === taskId && !x.deleted); if (!t) throw new Error('That task is gone.'); if (t.doneAt === null) throw new Error('Redo is for tasks that are already checked.');
+    if (!t.checks.length) throw new Error('This lab has no checks.'); const results = runChecks(t, outputs); return { results, pass: results.every(r => r.pass) };
+  }
   /** Records a code exercise's test run (graded on the computer); all tests passing counts it as done, once per task. */
   recordTests(taskId: string, passed: number, total: number): { newlyDone: string | null } {
     return this.editBook((b, now) => {
