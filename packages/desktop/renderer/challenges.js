@@ -24,7 +24,7 @@ function draw() {
   drawOpen();
   const busy = !!ch.run; $('chalWhy').textContent = busy ? `Finish or abandon the current set for ${ch.run.site} first.` : ch.line; $('chalGet').hidden = busy || !ch.getLink; const sel = $('chalSite'), cur = sel.value, list = JSON.parse(sites);
   if (changed(sel, sites)) { sel.replaceChildren(...list.map(x => Q('option', { value: x.domain, textContent: x.domain }))); if (cur) sel.value = cur; }
-  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawWriter(); drawDrafts(); drawSettings();
+  $('chalStart').disabled = !ch.ready || !!ch.run || !list.length; drawRun(); drawPool(); drawDrafts(); drawSettings();
 }
 function drawRun() {
   const run = ch.run; $('runCard').hidden = !run; if (!run) return; $('runTitle').textContent = `Your challenges (unlocking ${run.site})`;
@@ -95,7 +95,7 @@ function group(g, byId, older) {
   ps.onclick = () => { pasteFor = g.id; $('chPasteLabel').textContent = `Paste the chatbot's answer for ${g.name}`; $('chPasteErr').textContent = ''; const box = $('chPasteBox'); body.insertBefore(box, tools.nextSibling); box.hidden = false; $('chPasteText').focus(); };
   const tools = Q('div', { className: 'ptools' }, cp, ps); body.append(tools);
   for (const [label, ids] of [['READY', g.ready], ['DONE', g.done]]) { if (!ids.length) continue; body.append(Q('p', { className: 'psec', textContent: label })); const ul = Q('ul', { className: 'plist' }); ids.forEach(id => byId.has(id) && ul.append(row(byId.get(id)))); body.append(ul); }
-  if (!g.ready.length && !g.done.length) body.append(Q('p', { className: 'muted', textContent: 'No challenges from this material yet. Copy the chatbot prompt, or write one below.' }));
+  if (!g.ready.length && !g.done.length) body.append(Q('p', { className: 'muted', textContent: 'No challenges from this material yet. Copy the chatbot prompt, paste challenges as JSON, or use the AI helper.' }));
   d.append(body); return d;
 }
 let pasteFor = null;
@@ -110,12 +110,6 @@ function drawPool() {
     const body = Q('div', { className: 'pbody' }); older.forEach(g => body.append(group({ ...g, first: false }, byId, true))); d.append(body); host.append(d); }
 }
 const lines = t => t.split('\n').map(x => x.trim()).filter(Boolean);
-function showFields() { const k = $('wKind').value; $('wCode').hidden = k !== 'code'; $('wAns').hidden = k !== 'math'; $('wPat').hidden = k !== 'networking'; $('wEv').hidden = k !== 'other'; }
-$('wKind').addEventListener('change', showFields); showFields();
-function drawWriter() { const sel = $('wMat'), on = ch.materials.filter(m => m.challenge && m.challenge.enabled); if (changed(sel, JSON.stringify(on.map(m => m.id)))) { const cur = sel.value; sel.replaceChildren(...on.map(m => Q('option', { value: m.id, textContent: m.name }))); if (cur) sel.value = cur; } $('wAdd').disabled = !on.length; }
-$('wAdd').addEventListener('click', async () => { const k = $('wKind').value, b = { kind: k, title: $('wTitle').value, prompt: $('wPrompt').value };
-  try { if (k === 'code') Object.assign(b, { language: $('wLang').value, fn: $('wFn').value, starter: $('wStarter').value, cases: JSON.parse($('wCases').value || '[]') }); else if (k === 'math') b.answers = lines($('wAnswers').value); else if (k === 'networking') b.patterns = lines($('wPatterns').value); else b.instructions = $('wInstr').value; } catch { $('wErr').textContent = 'The test cases are not valid JSON.'; return; }
-  const r = await api.action('challengeAdd', { materialId: $('wMat').value, input: b }); $('wErr').textContent = r.ok ? '' : r.error; if (r.ok) { ['wTitle', 'wPrompt', 'wFn', 'wStarter', 'wCases', 'wAnswers', 'wPatterns', 'wInstr'].forEach(i => { $(i).value = ''; }); chPull(true); } });
 // Get challenges from any chatbot: the buttons are in each material's group (drawPool); one paste box moves to the group it is for.
 $('chPasteCancel').addEventListener('click', () => { pasteFor = null; $('chPasteBox').hidden = true; $('chPasteText').value = ''; });
 $('chPasteRead').addEventListener('click', async () => {

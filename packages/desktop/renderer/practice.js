@@ -122,9 +122,11 @@ $('prPasteBtn').addEventListener('click', () => { $('prPaste').hidden = false; $
 $('prPasteCancel').addEventListener('click', () => { $('prPaste').hidden = true; $('prPasteText').value = ''; });
 $('prPastePreview').addEventListener('click', async () => {
   const r = await api.action('practiceParse', $('prPasteText').value), out = $('prPasteOut'); out.replaceChildren(); if (!r.ok) { out.append(P('p', { className: 'err', textContent: r.error })); return; }
-  const p = r.value, d = p.detected, found = `Found: ${d.steps} step${d.steps === 1 ? '' : 's'}, ${d.checks} check${d.checks === 1 ? '' : 's'}${d.code ? ', code tests' : ''}.`;
-  out.append(P('div', { className: 'ptask' }, P('h3', { textContent: p.task.title }), P('p', { textContent: found }), d.checks || d.code ? null : P('p', { className: 'muted', textContent: 'Not checked: add checks to count it. It will be kept as notes until you add checks (Edit).' }),
-    P('div', { className: 'form' }, B(`Add to ${skill(sel)?.name || 'skill'}`, 'primary', async () => { const a = await act('practiceTaskAdd', { skillId: sel, task: p.task }, 'prTaskErr'); if (a.ok) { $('prPaste').hidden = true; $('prPasteText').value = ''; $('prMsg').textContent = `Added "${a.value.title}".`; } }))));
+  const list = r.value, name = skill(sel)?.name || 'skill', done = n => { $('prPaste').hidden = true; $('prPasteText').value = ''; $('prMsg').textContent = n === 1 ? 'Added 1 task.' : `Added ${n} tasks.`; };
+  list.forEach(p => { const d = p.detected, found = `Found: ${d.steps} step${d.steps === 1 ? '' : 's'}, ${d.checks} check${d.checks === 1 ? '' : 's'}${d.code ? ', code tests' : ''}.`;
+    out.append(P('div', { className: 'ptask' }, P('h3', { textContent: p.task.title }), P('p', { textContent: found }), d.checks || d.code ? null : P('p', { className: 'muted', textContent: 'Not checked: add checks to count it. It will be kept as notes until you add checks (Edit).' }),
+      list.length === 1 ? P('div', { className: 'form' }, B(`Add to ${name}`, 'primary', async () => { const a = await act('practiceTaskAdd', { skillId: sel, task: p.task }, 'prTaskErr'); if (a.ok) { done(1); $('prMsg').textContent = `Added "${a.value.title}".`; } })) : null)); });
+  if (list.length > 1) out.append(P('div', { className: 'form' }, B(`Add all ${list.length} to ${name}`, 'primary', async () => { let n = 0; for (const p of list) { const a = await act('practiceTaskAdd', { skillId: sel, task: p.task }, 'prTaskErr'); if (a.ok) n++; else break; } done(n); })));
 });
 $('prPromptBtn').addEventListener('click', async () => { const r = await api.action('practicePrompt', sel); if (!r.ok) { $('prTaskErr').textContent = r.error; return; } await api.action('copyText', r.value); $('prMsg').textContent = 'Copied.'; });
 $('prExport').addEventListener('click', async () => { const r = await api.action('practiceExportFile', sel); $('prTaskErr').textContent = r.ok ? '' : r.error; if (r.ok && r.value) $('prMsg').textContent = `Saved ${r.value}.`; });
@@ -209,4 +211,17 @@ function prDraw() {
   const wr = $('prWraps'); if (changed(wr, JSON.stringify(pr.wraps))) { wr.replaceChildren(); if (!pr.wraps.length) wr.append(P('li', { className: 'muted', textContent: 'No wrap-ups yet.' }));
     pr.wraps.forEach(x => wr.append(P('li', { className: 'matrow' }, P('div', { className: 'muted', textContent: `${when(x.at)} · ${x.skill}` }), x.did ? P('div', { textContent: `Did: ${x.did}` }) : null, x.next ? P('div', { textContent: `Next: ${x.next}` }) : null))); }
 }
+
+// Labs from your material: a chatbot prompt with the chosen material's text; the answer comes back through "Paste a task".
+const labsSel = () => ({ materialId: $('labsMat').value, format: $('labsFormat').value, kind: (document.querySelector('input[name="labsKind"]:checked') || {}).value || 'series' });
+let labsMats = '', labsPromptText = '';
+async function labsRefresh() { const st = await api.action('studyState'); if (!st.ok) return; const mats = st.value.materials || [], sel = $('labsMat'), key = JSON.stringify(mats.map(m => [m.id, m.name]));
+  if (key !== labsMats) { labsMats = key; const cur = sel.value; sel.replaceChildren(...mats.map(m => P('option', { value: m.id, textContent: m.name }))); if (mats.some(m => m.id === cur)) sel.value = cur; }
+  const none = !mats.length; $('labsNone').hidden = !none; $('labsCopy').disabled = none; $('labsCopySm').disabled = none; if (none) { $('labsText').textContent = ''; labsPromptText = ''; return; }
+  const r = await api.action('practiceLabsPrompt', labsSel()); if (r.ok) { labsPromptText = r.value.text; $('labsText').textContent = r.value.text; $('labsMsg').textContent = r.value.truncated ? 'The material is long, so the prompt includes its first part.' : ''; } else $('labsMsg').textContent = r.error; }
+const labsCopy = async () => { if (!labsPromptText) await labsRefresh(); if (!labsPromptText) return; await api.action('copyText', labsPromptText); $('labsMsg').textContent = 'Prompt copied. Paste it into a chatbot, then paste its answer with "Paste a task".'; };
+['labsMat', 'labsFormat'].forEach(id => $(id).addEventListener('change', labsRefresh)); document.querySelectorAll('input[name="labsKind"]').forEach(i => i.addEventListener('change', labsRefresh));
+$('labsCopy').addEventListener('click', labsCopy); $('labsCopySm').addEventListener('click', labsCopy);
+$('labsPaste').addEventListener('click', () => { $('prPaste').hidden = false; $('prPasteOut').replaceChildren(); $('prPaste').scrollIntoView({ block: 'center', behavior: 'smooth' }); $('prPasteText').focus({ preventScroll: true }); });
+document.getElementById('tab-practice') && document.getElementById('tab-practice').addEventListener('click', labsRefresh); labsRefresh();
 })();

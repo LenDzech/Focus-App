@@ -203,3 +203,23 @@ describe('syncing the book', () => {
     const b = C.normalizeBook(undefined, t0, ['vscode', 'gns3']); expect(b.skills).toEqual([expect.objectContaining({ id: 'general', name: 'General', toolIds: ['vscode', 'gns3'], weeklyGoal: null })]);
   });
 });
+
+describe('Labs from your material', () => {
+  it('builds a prompt with the material for one big lab or a series, Packet Tracer friendly, CCNA v2.0 with v1.1', () => {
+    const chunks = [{ label: 'p1', text: 'VLANs and trunks: 802.1Q tagging between switches.' }, { label: 'p2', text: 'OSPF single area.' }];
+    const big = C.labsPrompt({ name: 'CCNA notes', chunks, format: 'networking', kind: 'big' }).text;
+    expect(big).toMatch(/ONE BIG LAB/); expect(big).toMatch(/v2\.0 topics, also using v1\.1/); expect(big).toMatch(/Packet Tracer/); expect(big).toMatch(/802\.1Q tagging/); expect(big).toMatch(/"topology"/); expect(big).not.toMatch(/focusTasks/);
+    const series = C.labsPrompt({ name: 'CCNA notes', chunks, format: 'networking', kind: 'series' }).text;
+    expect(series).toMatch(/A SERIES OF LABS/); expect(series).toMatch(/Do not repeat/); expect(series).toMatch(/"focusTasks": 1, "tasks"/);
+    const code = C.labsPrompt({ name: 'JS', chunks, format: 'code', kind: 'series' }).text; expect(code).toMatch(/A SERIES OF EXERCISES/); expect(code).not.toMatch(/Packet Tracer/);
+    const long = C.labsPrompt({ name: 'x', chunks: [{ label: 'a', text: 'word '.repeat(10_000) }], format: 'networking', kind: 'big' }); expect(long.truncated).toBe(true);
+  });
+  it('a pasted series becomes several tasks; topology and starting configuration go into the notes', () => {
+    const lab = (n: number) => ({ title: `Lab ${n}`, notes: 'Hint', topology: { devices: ['R1 (2911)', 'SW1 (2960)'], links: [['R1 G0/0', 'SW1 G0/1']], addressing: ['R1 G0/0 10.0.0.1/24'] }, start: n > 1 ? 'vlan 10' : '', steps: ['do it'], checks: [{ command: 'show vlan brief', expect: [{ vlan: 10 }] }] });
+    const pack = '```json\n' + JSON.stringify({ focusTasks: 1, tasks: [lab(1), lab(2)] }) + '\n```';
+    const list = C.parseTasksText(pack, 1); expect(list).toHaveLength(2); expect(list[0].task.notes).toMatch(/Topology\nDevices:\n- R1 \(2911\)/); expect(list[0].task.notes).toMatch(/R1 G0\/0 <-> SW1 G0\/1/); expect(list[0].task.notes).not.toMatch(/Starting configuration/);
+    expect(list[1].task.notes).toMatch(/Starting configuration \(paste this first\)\nvlan 10/); expect(list[1].detected.checks).toBe(1);
+    expect(C.parseTasksText(JSON.stringify([lab(1), lab(2), lab(3)]), 1)).toHaveLength(3); // a bare JSON list
+    expect(C.parseTasksText('Lab: Static routing\n1. Add a route', 1)).toHaveLength(1); // plain text: one task, as before
+  });
+});

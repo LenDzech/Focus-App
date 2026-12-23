@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-23
+
+### Added
+- Labs from your material (desktop, Practice tab). Pick a document or topic, choose **Networking** or **Code**, and choose **One big lab** (one full lab covering the whole material) or **A series of labs** (one lab per topic, in order, with no repeats; later labs give a starting configuration for what's already covered). Copy the prompt into a chatbot and paste its answer back with **Paste a task**. Networking labs are configure-and-troubleshoot labs built around CCNA 200-301 v2.0, with v1.1 topics where they fit, using devices and commands that work in Packet Tracer. Each lab includes a topology section (devices, links, addressing), so an assistant with a GNS3 or Packet Tracer tool can build it. Labs are checked on output you paste, as before.
+- Paste a task now accepts several tasks at once and adds them all ("Add all N").
+
+### Removed
+- The "Write a challenge" form on the Challenges tab. Challenges can still be pasted as JSON or made with the AI helper.
+
 ## [0.2.6] - 2026-12-22
 
 ### Added

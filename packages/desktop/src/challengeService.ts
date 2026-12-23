@@ -61,6 +61,11 @@ export class ChallengeService {
     const m = this.meta(materialId); if (!m.challenge?.enabled) throw new Error('Turn on challenges for this material first.'); const chunks = this.st.d.blobs.read(m.id);
     return C.chatbotChallengePrompt(m.kind === 'topic' ? { name: m.name, topic: chunks[0]?.text ?? m.name, count: 6, kinds: m.challenge.kinds } : { name: m.name, chunks, count: 6, kinds: m.challenge.kinds });
   }
+  /** "Labs from your material" (Practice tab): a chatbot prompt with this material's text, for one big lab or a series. Any material can be used. */
+  labsPrompt(materialId: string, format: unknown, kind: unknown) {
+    const m = this.meta(materialId), f: C.LabFormat = format === 'code' ? 'code' : 'networking', k: C.LabKind = kind === 'big' ? 'big' : 'series', chunks = this.st.d.blobs.read(m.id);
+    return C.labsPrompt(m.kind === 'topic' ? { name: m.name, topic: chunks[0]?.text ?? m.name, format: f, kind: k } : { name: m.name, chunks, format: f, kind: k });
+  }
   /** "Paste challenges": read without AI into the same review list as AI drafts. */
   pasteChallenges(materialId: string, text: string): ChallengeDraft {
     const m = this.meta(materialId); if (!m.challenge?.enabled) throw new Error('Turn on challenges for this material first.');

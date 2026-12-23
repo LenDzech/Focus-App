@@ -50,7 +50,7 @@ describe('practice by skill (desktop service)', () => {
   });
   it('tasks: paste (no AI), reorder, steps, export and import, starter packs (all checkable)', () => {
     const p = setup(), s = p.svc.addSkill({ name: 'Net' });
-    const parsed = p.svc.parse('Lab: Static routing\n1. Add a static route\n2. Ping PC2\nChecks:\n- `ping 192.168.2.10` should succeed\n- `show ip route` shows 192.168.2.0/24');
+    const [parsed] = p.svc.parse('Lab: Static routing\n1. Add a static route\n2. Ping PC2\nChecks:\n- `ping 192.168.2.10` should succeed\n- `show ip route` shows 192.168.2.0/24');
     expect(parsed.detected).toMatchObject({ steps: 2, checks: 2 }); const a = p.svc.addTask(s.id, parsed.task), b = p.svc.addTask(s.id, { title: 'Second' });
     p.svc.moveTask(b.id, -1); expect(p.svc.view().skills.find(k => k.id === s.id)!.tasks.map(t => t.title)).toEqual(['Second', 'Lab: Static routing']);
     p.svc.tickStep(a.id, 1, true); expect(p.core.book().tasks.find(t => t.id === a.id)!.steps[1].ticked).toBe(true);

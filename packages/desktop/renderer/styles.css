@@ -773,3 +773,16 @@ a.chip.chiplink { text-decoration: none; cursor: pointer; } a.chip.chiplink:hove
 /* everything stays at every size: it all scales down with the window */
 @media (prefers-reduced-motion: reduce) { .wx .wdialglow, .wx .wknob { transition: none; } }
 .wtod .tod-s1 { stroke: var(--g1); } .wtod .tod-s2 { stroke: var(--g2); } .wtod .tod-s3 { stroke: var(--g3); } .wtod .soft { stroke-opacity: .45; } .wtod .tod-f1 { fill: var(--g1); } .wtod .tod-f2 { fill: var(--g2); }
+/* Practice > Labs from your material */
+.lf-sub { margin: -8px 0 0; color: var(--muted); font-size: 13.5px; }
+.ulk-panel.lf { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+fieldset.seg.lf-kind { margin: 0; } fieldset.seg.lf-kind label { position: relative; flex-direction: row; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; min-width: 200px; }
+fieldset.seg.lf-kind label > span.t { display: flex; flex-direction: column; gap: 2px; } fieldset.seg.lf-kind label b { font-size: 14.5px; }
+.lf-prev summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: var(--ink); } .lf-prev summary::-webkit-details-marker { display: none; }
+.lf-prev summary svg { transition: transform .15s; transform: rotate(-90deg); } .lf-prev[open] summary svg { transform: none; }
+.lf-box { position: relative; margin-top: 10px; padding: 12px 48px 12px 14px; border-radius: var(--r-inner); background: var(--field); border: 1px solid var(--field-edge); box-shadow: var(--inset); }
+:root:not(.wpage)[data-finish^="glass"] .lf-box { background: var(--gl-field); }
+.lf-box pre { white-space: pre-wrap; font: 12.5px/1.55 ui-monospace, Menlo, Consolas, monospace; margin: 0; color: var(--ink); max-height: 180px; overflow: auto; }
+.lf-box .btn { position: absolute; top: 8px; right: 8px; min-height: 30px; padding: 0 8px; }
+#labsCard .form .btn svg { vertical-align: -3px; margin-right: 6px; }
+@media (max-width: 720px) { .ulk-panel.lf { grid-template-columns: 1fr; } }

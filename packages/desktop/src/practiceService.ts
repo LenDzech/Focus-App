@@ -87,7 +87,7 @@ export class PracticeService {
   }
   tickStep(id: string, index: number, ticked: boolean) { this.edit((b, now) => { const t = b.tasks.find(y => y.id === id && !y.deleted); if (!t?.steps[index]) throw new Error('Step not found.'); t.steps[index].ticked = ticked; t.at = now; }); }
   /** "Paste a task": read without AI; the person reviews the preview and adds it. */
-  parse(text: unknown) { const t = clip(text, 40_000); if (t.length < 3) throw new Error('Paste the task text first.'); return C.parseTaskText(t, this.now()); }
+  parse(text: unknown) { const t = clip(text, 400_000); if (t.length < 3) throw new Error('Paste the task text first.'); return C.parseTasksText(t, this.now()); }
   chatbotPrompt(skillId: string) { return C.chatbotPrompt(this.skill(skillId).name); }
   exportTasks(skillId: string) { const s = this.skill(skillId); return { name: `${s.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'tasks'} tasks.json`, text: C.exportTasks(C.liveTasks(this.book(), skillId), s.name) }; }
   importTasks(skillId: string, text: unknown) {
