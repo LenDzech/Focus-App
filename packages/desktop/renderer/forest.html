@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<!-- The valley draws into a canvas and brings its own styles, so this window allows inline styles; scripts stay local. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'" />
+<title>Your forest</title>
+<link rel="stylesheet" href="styles.css" /><link rel="stylesheet" href="forest/window.css" /><script src="appearance.js"></script>
+</head>
+<body class="fw">
+  <header class="fw-top">
+    <div class="fw-title"><span class="badge teal" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-6"/><path d="M12 16c-4 0-7-2.5-7-6 0-3 2.5-5.5 4-6.5C10 5 11 4 12 2c1 2 2 3 3 3.5 1.5 1 4 3.5 4 6.5 0 3.5-3 6-7 6z"/></svg></span>
+      <div><h1>Your forest</h1><p class="muted" id="fwSince"></p></div></div>
+    <fieldset class="seg fw-sky"><legend class="sr">Sky</legend><div class="opts2">
+      <label><input type="radio" name="fwSky" value="clock" checked />My clock</label><label><input type="radio" name="fwSky" value="day" />Day</label><label><input type="radio" name="fwSky" value="night" />Night</label></div></fieldset>
+    <div class="fw-btns"><button class="btn" id="fwStart" type="button">Beginning</button><button class="btn primary" id="fwToday" type="button">Today</button></div>
+  </header>
+  <main class="fw-stage"><div id="fwForest"></div><div class="fw-when" id="fwWhen" aria-live="polite"></div><div class="hovertip fw-tip" id="fwTip" role="tooltip" hidden></div></main>
+  <footer class="fw-foot"><div class="fw-strip" id="fwStrip" role="slider" tabindex="0" aria-label="Time machine: scroll, drag or use the arrow keys to move through your months" aria-valuemin="0"></div></footer>
+<script type="module" src="forest/window.js"></script>
+</body>
+</html>

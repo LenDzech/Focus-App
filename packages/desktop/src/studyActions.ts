@@ -25,6 +25,7 @@ export async function handleStudyAction(s: StudyService, name: string, a: any, e
       case 'challengeReminder': extra.ch!.setReminder(!!a); return { ok: true }; case 'challengeReminderPause': extra.ch!.pauseReminderToday(!!a); return { ok: true };
       case 'challengeDraftRemove': extra.ch!.removeDraftItem(a.id, a.index); return { ok: true }; case 'challengeDraftDiscard': extra.ch!.discardDraft(a); return { ok: true }; case 'challengeDraftActivate': return { ok: true, value: extra.ch!.activateDraft(a) };
       case 'challengeStart': extra.ch!.start(a.site); return { ok: true }; case 'challengeAbandon': extra.ch!.abandon(); return { ok: true };
+      case 'forestData': return { ok: true, value: extra.ch!.forest() };
       case 'challengeRedoItem': return { ok: true, value: extra.ch!.redoItem(a) };
       case 'practiceLabsPrompt': return { ok: true, value: extra.ch!.labsPrompt(a.materialId, a.format, a.kind) };
       case 'challengePractice': return { ok: true, value: await extra.ch!.practice(a.id, { text: a.text, code: a.code }) };

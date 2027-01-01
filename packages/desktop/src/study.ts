@@ -9,6 +9,8 @@ export interface MaterialMeta { id: string; name: string; kind: C.SourceKind; ha
 export interface Draft { id: string; materialId: string; name: string; createdAt: number; questions: C.QuestionInput[]; dropped: C.Dropped[]; warnings: string[]; provider: { kind: 'local' | 'cloud'; host: string; model: string }; capped: boolean }
 export interface ChallengeDraft { id: string; materialId: string; name: string; createdAt: number; challenges: C.ChallengeInput[]; dropped: { reason: string; title?: string }[]; warnings: string[]; provider: { kind: 'local' | 'cloud' | 'chatbot'; host: string; model: string }; variantOf?: string; working?: string }
 export interface StudyState { materials: MaterialMeta[]; drafts: Draft[]; consentLog: C.ConsentRecord[]; ai: C.ProviderConfig; challenges: C.Challenge[]; challengeDrafts: ChallengeDraft[]; run: C.ChallengeRun | null;
+  /** Each challenge checked in a set (not self-reported), oldest first: it grows a tree in your forest. Missing before 0.2.8; filled from checkedAt. */
+  checks?: C.ChallengeCheck[];
   /** Challenge reminder (this computer): on by default, hourly 8 AM to 8 PM while challenges wait. */
   chReminder?: { on: boolean; pausedDay: string | null; state: C.ChallengeReminderState } }
 export const emptyStudy = (): StudyState => ({ materials: [], drafts: [], consentLog: [], ai: C.defaultProvider(), challenges: [], challengeDrafts: [], run: null });

@@ -1,0 +1,23 @@
+/* The forest window: the app's top bar, the valley, and the time-machine strip */
+body.fw { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; background: var(--canvas); color: var(--ink); overflow: hidden; }
+.fw-top { display: flex; align-items: center; gap: var(--s4); padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--edge); }
+.fw-title { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+.fw-title h1 { margin: 0; font-size: 18px; }
+.fw-title p { margin: 0; font-size: 12.5px; }
+.fw-top fieldset.seg { margin: 0; flex: 0 0 300px; } .fw-top fieldset.seg label { min-width: 0; padding: 6px 10px; }
+.fw-btns { display: flex; gap: 8px; }
+.fw-stage { position: relative; min-height: 0; padding: 0; overflow: hidden; display: block; container-type: normal; }
+#fwForest { position: absolute; inset: 0; }
+.fw-when { position: absolute; left: 20px; top: 16px; padding: 8px 14px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(8px); box-shadow: 0 2px 10px rgba(0, 0, 0, .1); font-size: 13.5px; color: var(--ink2); pointer-events: none; }
+.fw-when b { color: var(--ink); font-weight: 650; }
+.fw-tip { position: fixed; z-index: 3; max-width: 270px; pointer-events: none; }
+.fw-tip b { display: block; margin-bottom: 3px; } .fw-tip .muted { display: block; margin-top: 3px; }
+.fw-foot { padding: 10px 26px 14px; background: var(--surface); border-top: 1px solid var(--edge); }
+.fw-strip { position: relative; height: 40px; display: flex; cursor: ew-resize; user-select: none; touch-action: none; border-radius: 10px; outline-offset: 3px; }
+.fw-strip span { flex: 1; min-width: 0; display: grid; place-items: end center; padding-bottom: 4px; font-size: 10.5px; font-weight: 600; color: #26342d; overflow: hidden; white-space: nowrap; }
+.fw-strip span:first-of-type { border-radius: 10px 0 0 10px; } .fw-strip span:last-of-type { border-radius: 0 10px 10px 0; }
+.fw-strip span.future { background-image: linear-gradient(rgba(255, 255, 255, .62), rgba(255, 255, 255, .62)); color: #4a5a52; }
+.fw-strip .winter { background: #DCE6EE; } .fw-strip .spring { background: #CBE8AE; } .fw-strip .summer { background: #A6D58A; } .fw-strip .autumn { background: #EBC68C; }
+.fw-strip .head { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--accent); pointer-events: none; }
+.fw-strip .head::before { content: ''; position: absolute; left: 50%; top: 0; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--surface); }
+.fw-strip:focus-visible { outline: 2px solid var(--accent); }

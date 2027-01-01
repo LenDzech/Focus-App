@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.8] - 2027-01-01
+
+### Added
+- Your forest. Every finished focus session, checked practice task and completed challenge grows a tree. Sessions stopped early and self-reported challenges don't grow anything.
+  - On Today, a forest card shows the month's trees in that month's season. Arrows step back through past months, and "How it grows" explains the rules.
+  - "Open forest" opens your whole forest in its own window. The month strip at the bottom is a time machine: scroll, drag or use the arrow keys, and the valley regrows to that day. "Beginning" shows the bare valley and "Today" brings it back. The sky follows your clock, or you can pick Day or Night.
+  - Hovering a tree or landmark shows what grew it and when.
+  - Landmarks appear as it grows: a campsite, a footbridge, your cabin, a hot air balloon, a windmill, a treehouse and an observatory.
+  - A forest holds 300 trees. After that a new one starts: forests 1 and 2 are sunny valleys, then a comic ink valley seen from three views in turn.
+  - Seasons follow the calendar. Everything stays on this computer.
+
+### Changed
+- Today: while the extension isn't connected, a notice bar at the top replaces the "Extension not connected" and "features are limited" chips, with a Connect extension button.
+- Today: the Focus timer ring is bigger and fills its card. In a wide window the ring is also thicker.
+
 ## [0.2.7] - 2026-12-23
 
 ### Added

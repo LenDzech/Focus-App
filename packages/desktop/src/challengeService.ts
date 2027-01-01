@@ -138,7 +138,7 @@ export class ChallengeService {
   abandon() { this.s.run = null; this.st.save(); }
   async submit(challengeId: string, sub: Submission): Promise<SubmitResult> {
     const run = this.s.run; if (!run) throw new Error('No set of challenges is in progress.'); const c = this.s.challenges.find(x => x.id === challengeId); if (!c || !run.challengeIds.includes(challengeId)) throw new Error('That challenge is not part of this set.'); if (run.done[challengeId]) throw new Error('Already completed.');
-    const spec = c.spec; let res: SubmitResult; const done = (method: 'auto' | 'unverified', detail: string) => { run.done[challengeId] = { challengeId, at: this.st.now(), method, detail }; c.lastAt = this.st.now(); if (method === 'auto') c.checkedAt = this.st.now(); c.struggled = C.struggledWith(spec.grading, run.attempts[challengeId] ?? 1); };
+    const spec = c.spec; let res: SubmitResult; const done = (method: 'auto' | 'unverified', detail: string) => { run.done[challengeId] = { challengeId, at: this.st.now(), method, detail }; c.lastAt = this.st.now(); if (method === 'auto') { c.checkedAt = this.st.now(); this.s.checks = [...this.checks(), { at: c.checkedAt, challengeId: c.id, title: c.title }].slice(-20000); } c.struggled = C.struggledWith(spec.grading, run.attempts[challengeId] ?? 1); };
     if (spec.grading === 'answer') { if ((run.attempts[challengeId] ?? 0) >= C.MAX_ANSWER_ATTEMPTS) throw new Error('No attempts left for this challenge. Abandon this set and start another.'); run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1;
       if (C.gradeAnswerSubmission(spec, sub.text ?? '')) { done('auto', 'Correct answer'); res = { passed: true, message: 'Correct.' }; } else res = { passed: false, message: `Not correct. ${C.MAX_ANSWER_ATTEMPTS - run.attempts[challengeId]} attempt(s) left.` }; }
     else if (spec.grading === 'match') { run.attempts[challengeId] = (run.attempts[challengeId] ?? 0) + 1; const g = C.gradeMatch(spec, sub.text ?? ''); if (g.passed) { done('auto', `Output matched all ${spec.patterns.length} expected line(s)`); res = { passed: true, message: 'All expected lines were found in your output. (This checks the text you pasted, not that you did the work live.)' }; } else res = { passed: false, message: `Missing ${g.missing.length} expected line(s): ${g.missing.map(x => `"${x}"`).join(', ')}` }; }
@@ -151,6 +151,11 @@ export class ChallengeService {
     if (res.passed && run.challengeIds.every(id => run.done[id])) { res.allDone = true; try { res.unlockedUntil = this.unlock(run); res.message += ` All done: ${run.site} is unlocked.`; } catch (e: any) { res.message += ` All challenges are done, but the unlock is on hold: ${e.message}`; } }
     return res;
   }
+  /** Your forest: what grew each tree (oldest first) and the trees per calendar month, in this computer's time zone. */
+  forest() { const core = this.core, items = C.forestItems({ sessions: core.d.sessions, book: core.book(), challenges: this.checks() }), now = this.st.now(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return { items, months: C.forestMonths(items, now, tz), now, size: C.FOREST_SIZE, styles: C.FOREST_STYLES }; }
+  /** Checked challenges for the forest, oldest first. Before this log existed, each challenge's last check stands in for it. */
+  checks(): C.ChallengeCheck[] { return this.s.checks ?? this.s.challenges.filter(c => c.checkedAt).map(c => ({ at: c.checkedAt!, challengeId: c.id, title: c.title })).sort((a, b) => a.at - b.at); }
   /** Whether Redo can be used on a challenge: checked before (not self-reported), and not in the set in progress. */
   redoState(c: C.Challenge): 'ok' | 'in-set' | null {
     if (c.spec.grading === 'evidence' || !(c.checkedAt || c.usedBefore)) return null; return this.s.run?.challengeIds.includes(c.id) ? 'in-set' : 'ok';

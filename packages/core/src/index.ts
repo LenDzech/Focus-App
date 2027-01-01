@@ -19,3 +19,4 @@ export * from './cheers';
 export * from './pairing';
 export * from './ytPlaylists';
 export * from './challengeReminder';
+export * from './forest';

@@ -23,7 +23,7 @@ app.setPath('userData', ipcPaths(process.platform, process.env, os.homedir()).di
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true };
 // Sounds play from a hidden window that is never throttled, so lead-in beats stay evenly spaced while Focus sits in the tray.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-let soundWin: BrowserWindow | null = null; let hostLink: HostLink | null = null, phoneLink: PhoneLink | null = null;
+let soundWin: BrowserWindow | null = null; let forestWin: BrowserWindow | null = null; let hostLink: HostLink | null = null, phoneLink: PhoneLink | null = null;
 function createSoundWindow() { soundWin = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, title: 'Focus sounds', webPreferences: { ...web, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } }); soundWin.loadFile(page('sound.html')); soundWin.on('closed', () => { soundWin = null; }); }
 const page = (f: string) => path.join(__dirname, '..', 'renderer', f);
 
@@ -52,6 +52,13 @@ function createMain(hidden = false) {
   main.setMenuBarVisibility(false); main.loadFile(page('main.html'));
   main.once('ready-to-show', () => { if (!hidden) main!.show(); });
   main.on('close', e => { if (!quitting) { e.preventDefault(); main!.hide(); } }); // closing minimizes to tray
+}
+/** Your whole forest, in its own window (one at a time; the Today card pauses its picture while this is open). */
+function openForest() {
+  if (forestWin && !forestWin.isDestroyed()) { if (forestWin.isMinimized()) forestWin.restore(); forestWin.focus(); return; }
+  forestWin = new BrowserWindow({ width: 1200, height: 780, minWidth: 860, minHeight: 560, show: false, title: 'Your forest', backgroundColor: nativeTheme.shouldUseDarkColors ? '#181A20' : '#F4F5F8', webPreferences: web });
+  forestWin.setMenuBarVisibility(false); forestWin.loadFile(page('forest.html')); forestWin.once('ready-to-show', () => forestWin?.show());
+  forestWin.on('closed', () => { forestWin = null; broadcast(); }); broadcast();
 }
 /** Bounds for the widget's current mode: the expanded panel keeps its own size and spot, the compact pill a preset size and its own spot. */
 function widgetBoundsFor(mode: WidgetMode) {
@@ -128,7 +135,8 @@ function broadcast() {
   const visible = (w: BrowserWindow | null) => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
   snap.cheerTarget = visible(widget) ? 'widget' : visible(main) ? 'main' : null;
   if (!snap.cheerTarget) for (const c of snap.cheers ?? []) if (c.kind === 'focus-pair' && !notifiedCheers.has(c.id)) { notifiedCheers.add(c.id); notify('Congratulations!', 'Two Focus sessions in a row today. Great rhythm.'); }
-  for (const w of [main, widget, promptWin, confirmWin, soundWin]) if (w && !w.isDestroyed()) w.webContents.send('focus:state', snap); // every open window gets live updates (countdowns included)
+  snap.forestOpen = !!forestWin && !forestWin.isDestroyed(); snap.forestTrees = engine.core.d.sessions.reduce((n, x) => n + (x.outcome === 'completed' ? 1 : 0), 0) + (engine.core.d.practiceBook?.done?.length ?? 0) + (challenges ? challenges.checks().length : 0);
+  for (const w of [main, widget, promptWin, confirmWin, soundWin, forestWin]) if (w && !w.isDestroyed()) w.webContents.send('focus:state', snap); // every open window gets live updates (countdowns included)
   if (tray) { tray.setImage(icon(snap.focusActive, snap.screenCheck.on)); tray.setToolTip((snap.focusActive ? `Focus ${snap.timer.status === 'paused' ? '(paused) ' : ''}${fmt(snap.remainingMs)}` : 'Focus - idle') + (snap.screenCheck.on ? ' · Screen checks ON' : '')); }
 }
 function buildTrayMenu() {
@@ -198,6 +206,8 @@ app.whenReady().then(() => {
         else { const target = process.env.APPIMAGE; if (!target) return { ok: false, error: 'This install can\'t replace itself.' }; const tmp = target + '.new'; fs.copyFileSync(file, tmp); fs.chmodSync(tmp, 0o755); fs.renameSync(tmp, target); app.relaunch({ execPath: target, args: [] }); quitting = true; app.exit(0); }
         return { ok: true }; } catch (e: any) { return { ok: false, error: `Could not start the update: ${e.message}` }; } }
     if (name === 'toggleWidget') { toggleWidget(); return { ok: true }; }
+    if (name === 'openForest') { openForest(); return { ok: true }; }
+    if (name === 'closeForest') { if (forestWin && !forestWin.isDestroyed()) forestWin.close(); return { ok: true }; }
     if (name === 'hideWidget') { if (widget && !widget.isDestroyed()) widget.close(); return { ok: true }; } // the timer keeps running
     if (name === 'widgetMode') { if (arg !== 'mini' && arg !== 'expanded') return { ok: false, error: 'Unknown widget mode' }; setWidgetMode(arg); return { ok: true }; }
     if (name === 'studyPickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Choose study material', properties: ['openFile'], filters: [{ name: 'Study material', extensions: ['pdf', 'docx', 'txt', 'md', 'markdown', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'py', 'js', 'ts', 'java', 'c', 'cpp', 'cs', 'go', 'rs', 'sh', 'sql', 'html', 'css', 'json', 'yaml', 'yml', 'xml'] }, { name: 'All files', extensions: ['*'] }] });
@@ -211,7 +221,7 @@ app.whenReady().then(() => {
     if (name === 'practiceImportFile') return (async () => { try { const r = await dialog.showOpenDialog(main!, { title: 'Import tasks', properties: ['openFile'], filters: [{ name: 'Focus task pack', extensions: ['json'] }] }); if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
       if (fs.statSync(r.filePaths[0]).size > 2_000_000) return { ok: false, error: 'That file is too large for a task pack.' }; return { ok: true, value: practice.importTasks(arg, fs.readFileSync(r.filePaths[0], 'utf8')) }; } catch (e: any) { return { ok: false, error: e.message }; } })();
     if (name === 'challengePickFile') return (async () => { const r = await dialog.showOpenDialog(main!, { title: 'Attach your work (optional)', properties: ['openFile'] }); return { ok: true, value: r.canceled ? null : r.filePaths[0] }; })();
-    if (name === 'deleteAllData' || /^(study|draft|ai|challenge|practice|screen)/.test(name)) return handleStudyAction(study, name, arg, extra).then(r => { if (r?.ok) challenges.readiness(); return r ?? { ok: false, error: 'Unknown action' }; });
+    if (name === 'deleteAllData' || /^(study|draft|ai|challenge|practice|screen|forest)/.test(name)) return handleStudyAction(study, name, arg, extra).then(r => { if (r?.ok) challenges.readiness(); return r ?? { ok: false, error: 'Unknown action' }; });
     const r = handleAction(engine, name, arg);
     if (r.ok && name === 'settings') { nativeTheme.themeSource = engine.s.settings.theme; applyAutostart(engine.s.settings.startAtLogin); }
     return r;
@@ -266,6 +276,20 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
     await js("document.getElementById('prPromptBtn').click()"); await wait(500); H.copied = await js("document.getElementById('prMsg').textContent"); H.clip = clipboard.readText().startsWith('You are helping me practise') || clipboard.readText().length > 100;
     out.hoverHelp = H;
   }
+  { // Your forest: the Today card shows this month; a finished session grows a tree; the forest window opens with the time machine and tells what grew a tree on hover
+    const F: any = {}; await js("document.getElementById('tab-today').click()"); await wait(800);
+    F.card = await js("({ month: document.getElementById('fcMonth').textContent, count: document.getElementById('fcCount').textContent, frame: /forestCardFrame\\.html\\?n=\\d+&season=(winter|spring|summer|autumn)/.test(document.getElementById('fcFrame').src), notice: !document.getElementById('extNotice').hidden && document.getElementById('extChip').hidden })");
+    const before = +F.card.count, at = Date.now(); engine.core.d.sessions.push({ id: 'sforest', startedAt: at - 1500000, endedAt: at, plannedMs: 1500000, actualMs: 1500000, outcome: 'completed' }); broadcast(); await wait(1500);
+    F.grew = +(await js("document.getElementById('fcCount').textContent")) === before + 1;
+    await js("document.getElementById('fcHow').click()"); F.about = await js("!document.getElementById('fcAbout').hidden && document.getElementById('fcHow').getAttribute('aria-expanded') === 'true'"); await js("document.getElementById('fcHow').click()");
+    const data: any = await challenges.forest(); F.items = data.items.length; F.last = data.items.at(-1)?.kind;
+    await js("document.getElementById('fcOpen').click()"); await wait(3500); F.win = !!forestWin && !forestWin.isDestroyed();
+    if (forestWin) { const fj = (c: string) => forestWin!.webContents.executeJavaScript(c); F.when = await fj("document.getElementById('fwWhen').textContent"); F.strip = await fj("document.querySelectorAll('#fwStrip span').length");
+      await fj("document.getElementById('fwStart').click()"); await wait(1500); F.start = await fj("document.getElementById('fwWhen').textContent");
+      F.paused = await js("document.getElementById('fcFrame').hidden"); F.axe = await axeIn(forestWin); await fj("document.getElementById('fwToday').click()"); await wait(2500);
+      F.hover = await fj(`(() => { const c = document.querySelector('#fwForest > div').shadowRoot.querySelector('canvas'), b = c.getBoundingClientRect(); for (let y = b.top + b.height * .45; y < b.bottom; y += 8) for (let x = b.left + 10; x < b.right; x += 8) { c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true })); const t = document.getElementById('fwTip'); if (!t.hidden) return t.textContent; } return ''; })()`);
+      forestWin.close(); await wait(800); F.resumed = await js("!document.getElementById('fcFrame').hidden"); }
+    out.forest = F; }
   await js("document.getElementById('tab-study').click()"); await wait(500); await shot('study');
   await js("document.getElementById('tab-quiz').click()"); await wait(400); await shot('quiz-idle');
   engine.startQuiz('youtube.com'); await wait(1500); await shot('quiz-active');
@@ -697,6 +721,7 @@ if (process.env.FOCUS_SMOKE_DIR) app.whenReady().then(async () => { // headless 
     ['Practice: a session counts active time only in the skill\'s tools, pauses outside them, and ends with a wrap-up whose "What\'s next" becomes the next goal', !!out.lab && JSON.stringify(out.lab.skillOptions) === '["General"]' && /^Counting/.test(out.lab.counting) && /^Paused: the front window/.test(out.lab.outside) && out.lab.practiceRecorded === 1 && out.lab.wrapShown === true && out.lab.wrapSaved?.next === 'VLAN lab' && out.lab.nextGoal === 'VLAN lab' && Array.isArray(out.lab.axePractice) && out.lab.axePractice.length === 0],
     ['Practice: a starter-pack lab counts only when every check passes on pasted output, shows pass or fail with the deciding line, and keeps typing focus', !!out.lab && out.lab.packTasks?.length === 5 && out.lab.doneAfterFail === 0 && out.lab.firstCheck?.[0] === 'Not all checks passed' && out.lab.firstCheck.includes('Fail') && out.lab.secondCheck === 'All checks passed' && out.lab.doneAfterPass === 1 && /^10\s+Sales/.test(out.lab.decidingLine || '') && /^Output of /.test(out.lab.focusKeptPractice || '') && Array.isArray(out.lab.axePracticeChecked) && out.lab.axePracticeChecked.length === 0 && out.lab.practiceNeverUnlocks === true],
     ['hover help: the blocked-sites line and the Auto-Pomodoro and chatbot-prompt help show on hover after a short delay (inside the window, never over the control), on keyboard focus, hide on leave and Esc, and stay linked for screen readers', !!out.hoverHelp && out.hoverHelp.hintHidden === true && out.hoverHelp.autoTextHidden === true && out.hoverHelp.tooEarly === false && out.hoverHelp.start === true && out.hoverHelp.leaveHides === true && out.hoverHelp.ring === true && out.hoverHelp.auto === true && out.hoverHelp.keyboard === true && out.hoverHelp.escHides === true && out.hoverHelp.describedBy === true && out.hoverHelp.prompt === true && out.hoverHelp.copied === 'Copied.' && out.hoverHelp.clip === true && Array.isArray(out.hoverHelp.axeTip) && out.hoverHelp.axeTip.length === 0],
+    ['your forest: the Today card shows this month (the real valley in its season) and the notice bar replaces the extension chips; a finished session grows a tree; How it grows opens; the forest window opens with the month strip, Beginning shows the bare valley, the card pauses while it is open, hovering a tree tells what grew it, and no accessibility violations', !!out.forest && /^[A-Z][a-z]{2} \d{4}$/.test(out.forest.card?.month || '') && out.forest.card.frame === true && out.forest.card.notice === true && out.forest.grew === true && out.forest.about === true && out.forest.items > 0 && out.forest.last === 'session' && out.forest.win === true && /^Today · /.test(out.forest.when || '') && out.forest.strip >= 1 && /^The beginning/.test(out.forest.start || '') && out.forest.paused === true && out.forest.resumed === true && /(Focus session|Checked practice|Completed challenge)|grew it/.test(out.forest.hover || '') && Array.isArray(out.forest.axe) && out.forest.axe.length === 0],
     ['hover help: a running break, a paused break and an emergency bypass stay visible under the ring; the usual line hides again after', !!out.hoverHelp && /^Break: (5:00|4:5\d) left\. Sites are not blocked/.test(out.hoverHelp.breakLine) && /^Break paused with 3:00 left/.test(out.hoverHelp.pausedLine) && /^Emergency bypass: blocking is suspended for (10:00|9:5\d)/.test(out.hoverHelp.bypassLine) && out.hoverHelp.backToHidden === true],
     ['Challenges from a chatbot: each enabled material has Copy chatbot prompt and Paste challenges; hover shows the steps; copying says "Copied." and puts the material in the prompt; pasted answers go to the review list with unusable ones left out; no accessibility problems', !!out.lab && out.lab.chMats?.join('|') === 'Copy chatbot prompt|Paste challenges' && out.lab.chTip === true && out.lab.chCopied === 'Copied.' && out.lab.chClip === true && out.lab.chBox === true && out.lab.chPasted === '1 challenge ready to review below; 1 left out because they can\'t be checked or were repeats.' && out.lab.chDraft === true && out.lab.chPoolSame === true && Array.isArray(out.lab.axeChTip) && out.lab.axeChTip.length === 0 && Array.isArray(out.lab.axeChDraft) && out.lab.axeChDraft.length === 0],
     ['Unlock countdowns: a site opened by challenges shows a live countdown strip on the Challenges tab (not in the Quiz tab list), and goes to the top of the Sites list with "unlocked · m:ss left"', !!out.lab && !!out.lab.openSite && out.lab.openStrip?.length === 1 && new RegExp('^' + out.lab.openSite.replace(/\./g, '\\.') + ' is open · blocked again at .+?\\d+:\\d\\d$').test(out.lab.openStrip[0]) && !String(out.lab.quizUnlockList).includes(out.lab.openSite) && new RegExp('^' + out.lab.openSite.replace(/\./g, '\\.') + '\\s*unlocked · \\d+:\\d\\d left').test(out.lab.sitesFirst)],
